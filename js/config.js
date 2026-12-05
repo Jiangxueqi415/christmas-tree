@@ -39,6 +39,15 @@ export const CONFIG = {
         maxDistance: 120,
     },
 
+    /**
+     * 页面文案：想换标题和生日祝福，只改这里。
+     * greeting 留空字符串就不会显示那一行。
+     */
+    text: {
+        title: 'Merry Christmas',
+        greeting: '张可欣，生日快乐',
+    },
+
     photos: {
         maxCount: 120,           // 上限，防止选中一个上千张的文件夹后显存爆掉
         loops: 3,                // 照片沿树身螺旋绕几圈

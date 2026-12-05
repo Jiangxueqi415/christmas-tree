@@ -1,7 +1,7 @@
 /**
  * 界面：加载遮罩、上传按钮、首次引导、保存图片、快捷键、状态条。
  */
-import { STATE } from './config.js';
+import { STATE, CONFIG } from './config.js';
 import { handleImageUpload } from './photos.js';
 import { saveImage } from './capture.js';
 import { isDemoMode } from './demo.js';
@@ -16,6 +16,16 @@ export function initUI() {
     statusEl = document.getElementById('status-info');
     debugEl = document.getElementById('debug-info');
     onboardingEl = document.getElementById('onboarding');
+
+    // 标题和生日祝福统一由 CONFIG.text 控制，换文案不用翻 HTML
+    const heading = document.querySelector('#ui-layer h1');
+    if (heading && CONFIG.text?.title) heading.textContent = CONFIG.text.title;
+
+    const greeting = document.getElementById('greeting');
+    if (greeting) {
+        if (CONFIG.text?.greeting) greeting.textContent = CONFIG.text.greeting;
+        else greeting.remove();
+    }
 
     const fileInput = document.getElementById('file-input');
     const folderInput = document.getElementById('folder-input');
