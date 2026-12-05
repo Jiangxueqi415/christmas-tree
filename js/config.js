@@ -44,8 +44,8 @@ export const CONFIG = {
      * greeting 留空字符串就不会显示那一行。
      */
     text: {
-        title: 'Merry Christmas',
-        greeting: '张可欣，生日快乐',
+        title: 'HAPPY BIRTHDAY',
+        greeting: '张可欣，生日快乐，我希望你未来的岁岁年年都开开心心！',
     },
 
     photos: {
