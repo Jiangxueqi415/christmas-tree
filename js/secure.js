@@ -115,7 +115,9 @@ export function showUnlockGate(manifest, handlers) {
         event.preventDefault();
         if (busy) return;
 
-        const password = input.value;
+        // 从聊天软件里复制过来的口令常带首尾空格、换行甚至全角空格；口令本身
+        // 不含空白，所以直接全去掉，别让复制粘贴的锅算到密码上。
+        const password = input.value.replace(/[\s\u3000]+/g, '');
         if (!password) {
             error.textContent = '先输密码';
             return;
@@ -133,7 +135,7 @@ export function showUnlockGate(manifest, handlers) {
         } catch (err) {
             // GCM 认证失败 = 密码不对；网络错误则照实说
             const isAuthFail = err && err.name === 'OperationError';
-            error.textContent = isAuthFail ? '密码不对，再试一次' : `打开失败：${err.message}`;
+            error.textContent = isAuthFail ? '密码不对，再试一次（全小写，中间没有空格）' : `打开失败：${err.message}`;
             input.select();
         } finally {
             busy = false;
