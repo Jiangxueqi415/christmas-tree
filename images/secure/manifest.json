@@ -1,0 +1,32 @@
+{
+  "v": 1,
+  "cipher": "AES-GCM",
+  "kdf": {
+    "alg": "PBKDF2",
+    "hash": "SHA-256",
+    "iter": 250000,
+    "salt": "cYLiIRLd+fKA8t8sdjmPCQ=="
+  },
+  "files": [
+    {
+      "name": "p001.bin",
+      "iv": "kq/+B3T1L2S1Swxg"
+    },
+    {
+      "name": "p002.bin",
+      "iv": "ow8YW6ZbMaEAKtvd"
+    },
+    {
+      "name": "p003.bin",
+      "iv": "Ve/kruSVLQsYDJsV"
+    },
+    {
+      "name": "p004.bin",
+      "iv": "1EqC2BC6fwY3g2eU"
+    },
+    {
+      "name": "p005.bin",
+      "iv": "i4puWH7JnHdbdy9p"
+    }
+  ]
+}

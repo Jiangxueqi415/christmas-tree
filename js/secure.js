@@ -1,0 +1,132 @@
+/**
+ * 加密照片：照片在构建时用密码派生的密钥加密成 .bin，
+ * 浏览器里输对密码才解得开。服务器上不存在明文照片。
+ *
+ * 派生：PBKDF2-HMAC-SHA256（迭代次数写在 manifest 里）
+ * 加密：AES-256-GCM（每个文件独立随机 IV，密文尾部带 16 字节 tag）
+ */
+const SECURE_DIR = './images/secure';
+const MANIFEST_URL = `${SECURE_DIR}/manifest.json`;
+
+/** 有加密清单就返回它，否则返回 null（说明这份部署用的是明文 manifest.json）。 */
+export async function readSecureManifest() {
+    try {
+        const res = await fetch(MANIFEST_URL, { cache: 'no-cache' });
+        if (!res.ok) return null;
+        const m = await res.json();
+        return m && Array.isArray(m.files) && m.files.length ? m : null;
+    } catch {
+        return null;
+    }
+}
+
+function b64ToBytes(b64) {
+    const bin = atob(b64);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+}
+
+async function deriveKey(password, kdf) {
+    const base = await crypto.subtle.importKey(
+        'raw',
+        new TextEncoder().encode(password),
+        'PBKDF2',
+        false,
+        ['deriveKey']
+    );
+    return crypto.subtle.deriveKey(
+        {
+            name: 'PBKDF2',
+            salt: b64ToBytes(kdf.salt),
+            iterations: kdf.iter,
+            hash: kdf.hash || 'SHA-256',
+        },
+        base,
+        { name: 'AES-GCM', length: 256 },
+        false,
+        ['decrypt']
+    );
+}
+
+/**
+ * 解密全部照片，返回可直接交给 handleImageUpload 的 File 列表。
+ * 密码错时 WebCrypto 抛 OperationError —— 调用方当成「密码不对」处理。
+ */
+export async function decryptPhotos(manifest, password) {
+    const key = await deriveKey(password, manifest.kdf);
+
+    return Promise.all(manifest.files.map(async (entry, i) => {
+        const res = await fetch(`${SECURE_DIR}/${entry.name}`, { cache: 'force-cache' });
+        if (!res.ok) throw new Error(`下载失败：${entry.name}`);
+        const raw = await res.arrayBuffer();
+        const plain = await crypto.subtle.decrypt(
+            { name: 'AES-GCM', iv: b64ToBytes(entry.iv) },
+            key,
+            raw
+        );
+        const index = String(i + 1).padStart(3, '0');
+        return new File([plain], `photo-${index}.jpg`, { type: 'image/jpeg' });
+    }));
+}
+
+/**
+ * 密码框。解锁成功把 File[] 交给 onUnlocked；点「先随便看看」交给 onSkip。
+ */
+export function showUnlockGate(manifest, { onUnlocked, onSkip }) {
+    const gate = document.getElementById('unlock-gate');
+    if (!gate) return;
+
+    const form = gate.querySelector('#unlock-form');
+    const input = gate.querySelector('#unlock-input');
+    const button = gate.querySelector('#unlock-submit');
+    const error = gate.querySelector('#unlock-error');
+    const skip = gate.querySelector('#unlock-skip');
+
+    gate.hidden = false;
+    gate.classList.add('show');
+    input.focus();
+
+    let busy = false;
+
+    form.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        if (busy) return;
+
+        const password = input.value;
+        if (!password) {
+            error.textContent = '先输密码';
+            return;
+        }
+
+        busy = true;
+        error.textContent = '';
+        button.disabled = true;
+        button.textContent = '解锁中…';
+
+        try {
+            const files = await decryptPhotos(manifest, password);
+            close();
+            onUnlocked(files);
+        } catch (err) {
+            // GCM 认证失败 = 密码不对；网络错误则照实说
+            const isAuthFail = err && err.name === 'OperationError';
+            error.textContent = isAuthFail ? '密码不对，再试一次' : `打开失败：${err.message}`;
+            input.select();
+        } finally {
+            busy = false;
+            button.disabled = false;
+            button.textContent = '解锁';
+        }
+    });
+
+    skip.addEventListener('click', () => {
+        close();
+        onSkip();
+    });
+
+    function close() {
+        gate.hidden = true;
+        gate.classList.remove('show');
+    }
+}

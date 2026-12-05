@@ -1,0 +1,172 @@
+/**
+ * 界面：加载遮罩、上传按钮、首次引导、保存图片、快捷键、状态条。
+ */
+import { STATE } from './config.js';
+import { handleImageUpload } from './photos.js';
+import { saveImage } from './capture.js';
+import { isDemoMode } from './demo.js';
+
+const SEEN_KEY = 'grand-luxury-tree:onboarded';
+
+let statusEl = null;
+let debugEl = null;
+let onboardingEl = null;
+
+export function initUI() {
+    statusEl = document.getElementById('status-info');
+    debugEl = document.getElementById('debug-info');
+    onboardingEl = document.getElementById('onboarding');
+
+    const fileInput = document.getElementById('file-input');
+    const folderInput = document.getElementById('folder-input');
+
+    // 显式「点按钮 -> 点 input」。不再依赖 <label> 包 input 的默认转发，
+    // 那套转发在部分浏览器 / 扩展里会被吃掉，表现就是按钮点了完全没反应。
+    document.getElementById('file-btn').addEventListener('click', () => fileInput.click());
+    document.getElementById('folder-btn').addEventListener('click', () => folderInput.click());
+
+    fileInput.addEventListener('change', handleImageUpload);
+    folderInput.addEventListener('change', handleImageUpload);
+    document.getElementById('save-btn').addEventListener('click', onSave);
+    document.getElementById('help-btn').addEventListener('click', () => toggleOnboarding(true));
+    document.getElementById('onboarding-close').addEventListener('click', () => toggleOnboarding(false));
+
+    // 引导层是盖住整屏的模态框，开着的时候点右上角按钮不会有任何反应。
+    // 点空白处也关掉它，免得让人以为按钮坏了。
+    onboardingEl.addEventListener('click', (e) => {
+        if (e.target === onboardingEl) toggleOnboarding(false);
+    });
+
+    // 直接把照片拖进窗口也可以
+    window.addEventListener('dragover', (e) => e.preventDefault());
+    window.addEventListener('drop', (e) => {
+        e.preventDefault();
+        const files = Array.from((e.dataTransfer && e.dataTransfer.files) || []);
+        if (files.length) handleImageUpload({ target: { files, value: '' } });
+    });
+
+    // photos.js 加载照片时发过来的提示
+    window.addEventListener('tree:photos', (e) => toast(e.detail && e.detail.message));
+
+    window.addEventListener('keydown', onKeyDown);
+
+    if (!isDemoMode() && !hasSeenOnboarding()) toggleOnboarding(true);
+}
+
+/* ---------- 轻提示 ---------- */
+
+let toastTimer = null;
+
+function toast(message) {
+    if (!message) return;
+    let el = document.getElementById('toast');
+    if (!el) {
+        el = document.createElement('div');
+        el.id = 'toast';
+        document.body.appendChild(el);
+    }
+    el.textContent = message;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), 3200);
+}
+
+/* ---------- 首次引导 ---------- */
+
+function hasSeenOnboarding() {
+    // 隐私模式下 localStorage 会直接抛异常，读不到就当没看过，无伤大雅
+    try {
+        return localStorage.getItem(SEEN_KEY) === '1';
+    } catch {
+        return false;
+    }
+}
+
+function toggleOnboarding(show) {
+    if (!onboardingEl) return;
+    onboardingEl.hidden = !show;
+
+    if (show) return;
+    try {
+        localStorage.setItem(SEEN_KEY, '1');
+    } catch {
+        // 存不下就算了，下次再弹一遍也不是什么大问题
+    }
+}
+
+/* ---------- 保存图片 ---------- */
+
+async function onSave(e) {
+    const btn = e.currentTarget;
+    const label = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = 'Saving…';
+
+    try {
+        const ok = await saveImage();
+        btn.textContent = ok ? 'Saved' : 'Failed';
+    } catch (err) {
+        console.error('[tree] 保存图片失败', err);
+        btn.textContent = 'Failed';
+    }
+
+    setTimeout(() => {
+        btn.textContent = label;
+        btn.disabled = false;
+    }, 1600);
+}
+
+/* ---------- 快捷键 ---------- */
+
+function onKeyDown(e) {
+    // 在输入框里打字时不触发快捷键
+    if (e.target instanceof HTMLInputElement) return;
+    // 放过一切组合键：Cmd/Ctrl+S 是「保存网页」，不该把树炸开；
+    // Cmd+H 是 macOS 的隐藏窗口，Ctrl+D 是加书签，都不该被我们截胡。
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    // 演示模式接管了形态切换，按键掺和进来只会打架
+    if (isDemoMode()) return;
+
+    if (e.key === 'Escape') {
+        toggleOnboarding(false);
+        return;
+    }
+
+    switch (e.key.toLowerCase()) {
+        case 'h':
+            // 隐藏全部 UI，方便截图 / 录屏当壁纸
+            document.body.classList.toggle('ui-hidden-all');
+            break;
+        case 'd':
+            // 手势调试数值默认藏起来，需要调阈值时按 D 打开
+            document.body.classList.toggle('debug-visible');
+            break;
+        case 't':
+            STATE.mode = 'TREE';
+            STATE.focusTarget = null;
+            break;
+        case 's':
+            STATE.mode = 'SCATTER';
+            STATE.focusTarget = null;
+            break;
+    }
+}
+
+/* ---------- 状态显示 ---------- */
+
+/** 面向用户的一行提示。 */
+export function setStatus(text) {
+    if (statusEl) statusEl.textContent = text;
+}
+
+/** 手势原始数值，只有按过 D 才可见。 */
+export function setDebug(text) {
+    if (debugEl) debugEl.textContent = text;
+}
+
+export function hideLoader() {
+    const loader = document.getElementById('loader');
+    if (!loader) return;
+    loader.style.opacity = '0';
+    setTimeout(() => loader.remove(), 800);
+}
