@@ -11,7 +11,8 @@ const MANIFEST_URL = `${SECURE_DIR}/manifest.json`;
 /** 有加密清单就返回它，否则返回 null（说明这份部署用的是明文 manifest.json）。 */
 export async function readSecureManifest() {
     try {
-        const res = await fetch(MANIFEST_URL, { cache: 'no-cache' });
+        // 换密码时清单内容会变，必须绕过缓存，否则会拿旧的 salt 去派生密钥。
+        const res = await fetch(`${MANIFEST_URL}?t=${Date.now()}`, { cache: 'no-store' });
         if (!res.ok) return null;
         const m = await res.json();
         return m && Array.isArray(m.files) && m.files.length ? m : null;
@@ -56,8 +57,13 @@ async function deriveKey(password, kdf) {
 export async function decryptPhotos(manifest, password) {
     const key = await deriveKey(password, manifest.kdf);
 
+    // 换密码 / 重新加密后 .bin 的文件名不变、内容全变。旧的缓存密文解出来必然
+    // 校验失败，会被误报成「密码不对」。所以把本次部署的 salt 当版本号拼进 URL，
+    // 每次重新加密都是一个全新的地址，浏览器不可能拿到上一次的密文。
+    const version = encodeURIComponent(manifest.kdf.salt);
+
     return Promise.all(manifest.files.map(async (entry, i) => {
-        const res = await fetch(`${SECURE_DIR}/${entry.name}`, { cache: 'force-cache' });
+        const res = await fetch(`${SECURE_DIR}/${entry.name}?v=${version}`);
         if (!res.ok) throw new Error(`下载失败：${entry.name}`);
         const raw = await res.arrayBuffer();
         const plain = await crypto.subtle.decrypt(
