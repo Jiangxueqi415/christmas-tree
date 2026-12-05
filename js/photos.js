@@ -61,8 +61,40 @@ export async function loadInitialPhotos() {
 /** 一张照片都没有时挂几张占位图，别让树光秃秃的。 */
 export function loadPlaceholderPhotos() {
     for (let i = 0; i < CONFIG.photos.placeholderCount; i++) {
-        addPhotoToScene(createPlaceholderTexture(i));
+        addPhotoToScene(createPlaceholderTexture(i), { placeholder: true });
     }
+}
+
+/**
+ * 把占位图摘掉。用户先点「随便看看」、之后又输对了口令时，
+ * 不摘的话真实照片会和占位图叠在一起（张数直接翻倍）。
+ */
+export function clearPlaceholderPhotos() {
+    for (let i = particleSystem.length - 1; i >= 0; i--) {
+        const particle = particleSystem[i];
+        if (particle.type === 'PHOTO' && particle.isPlaceholder) {
+            removePhotoParticle(particle);
+        }
+    }
+    queueLayout();
+}
+
+function removePhotoParticle(particle) {
+    const mesh = particle.mesh;
+    if (mesh.parent) mesh.parent.remove(mesh);
+
+    mesh.traverse((obj) => {
+        if (!obj.isMesh) return;
+        // 相框的几何体和材质是所有照片共用的一份，不能在这里 dispose
+        if (obj.geometry && obj.geometry !== FRAME_GEO) obj.geometry.dispose();
+        const material = obj.material;
+        if (!material || material === FRAME_MAT) return;
+        if (material.map) material.map.dispose();
+        material.dispose();
+    });
+
+    const index = particleSystem.indexOf(particle);
+    if (index !== -1) particleSystem.splice(index, 1);
 }
 
 async function readManifest() {
@@ -96,7 +128,7 @@ function loadPhoto(url) {
     });
 }
 
-export function addPhotoToScene(texture) {
+export function addPhotoToScene(texture, { placeholder = false } = {}) {
     if (photoCount() >= CONFIG.photos.maxCount) {
         texture.dispose();
         return false;
@@ -127,7 +159,9 @@ export function addPhotoToScene(texture) {
     group.scale.setScalar(0.8);
 
     photoMeshGroup.add(group);
-    particleSystem.push(new Particle(group, 'PHOTO'));
+    const particle = new Particle(group, 'PHOTO');
+    particle.isPlaceholder = placeholder;
+    particleSystem.push(particle);
 
     queueLayout();
     return true;
@@ -190,6 +224,9 @@ export function handleImageUpload(event) {
         notify(skipped ? `${skipped} 个文件不是浏览器能直接显示的图片（HEIC 请先转成 JPG）` : '没有选中图片');
         return;
     }
+
+    // 真实照片进来了，先把占位图摘掉，不然会叠在一起
+    clearPlaceholderPhotos();
 
     const room = CONFIG.photos.maxCount - photoCount();
     if (room <= 0) {

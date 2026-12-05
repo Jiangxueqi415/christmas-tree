@@ -72,10 +72,26 @@ export async function decryptPhotos(manifest, password) {
 
 /**
  * 密码框。解锁成功把 File[] 交给 onUnlocked；点「先随便看看」交给 onSkip。
+ * 可以重复调用（比如先跳过、之后又点「输入口令」回来），监听只绑定一次。
  */
-export function showUnlockGate(manifest, { onUnlocked, onSkip }) {
+let gateHandlers = null;
+let gateBound = false;
+
+export function showUnlockGate(manifest, handlers) {
     const gate = document.getElementById('unlock-gate');
     if (!gate) return;
+
+    gateHandlers = handlers;
+    gate.hidden = false;
+    gate.classList.add('show');
+
+    if (gateBound) {
+        gate.querySelector('#unlock-input').value = '';
+        gate.querySelector('#unlock-error').textContent = '';
+        gate.querySelector('#unlock-input').focus();
+        return;
+    }
+    gateBound = true;
 
     const form = gate.querySelector('#unlock-form');
     const input = gate.querySelector('#unlock-input');
@@ -83,8 +99,8 @@ export function showUnlockGate(manifest, { onUnlocked, onSkip }) {
     const error = gate.querySelector('#unlock-error');
     const skip = gate.querySelector('#unlock-skip');
 
-    gate.hidden = false;
-    gate.classList.add('show');
+    input.value = '';
+    error.textContent = '';
     input.focus();
 
     let busy = false;
@@ -107,7 +123,7 @@ export function showUnlockGate(manifest, { onUnlocked, onSkip }) {
         try {
             const files = await decryptPhotos(manifest, password);
             close();
-            onUnlocked(files);
+            gateHandlers.onUnlocked(files);
         } catch (err) {
             // GCM 认证失败 = 密码不对；网络错误则照实说
             const isAuthFail = err && err.name === 'OperationError';
@@ -122,7 +138,7 @@ export function showUnlockGate(manifest, { onUnlocked, onSkip }) {
 
     skip.addEventListener('click', () => {
         close();
-        onSkip();
+        gateHandlers.onSkip();
     });
 
     function close() {

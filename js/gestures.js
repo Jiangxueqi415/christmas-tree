@@ -55,7 +55,49 @@ export async function initGestures() {
             video: { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30 } },
         });
         video.srcObject = stream;
-        video.addEventListener('loadeddata', predictWebcam, { once: true });
+        video.muted = true;
+        // iOS Safari 少这两个属性就会把视频抬成全屏接管，预览框里一片黑
+        video.setAttribute('playsinline', '');
+        video.setAttribute('webkit-playsinline', '');
+
+        // iPhone 上常见的坑：流拿到了，但 video 停在「暂停」状态 ——
+        // 预览黑屏、手势也永远触发不了。显式 play()，并在随后几秒反复重试。
+        const tryPlay = () => {
+            const p = video.play();
+            if (p && typeof p.catch === 'function') p.catch(() => {});
+        };
+        tryPlay();
+
+        let retries = 0;
+        const retryTimer = setInterval(() => {
+            if (!video.paused && video.readyState >= 2) {
+                clearInterval(retryTimer);
+                return;
+            }
+            tryPlay();
+            if (++retries > 12) clearInterval(retryTimer);
+        }, 500);
+
+        // 兜底：首次触摸页面时再唤醒一次（iOS 只允许在用户手势里播放）
+        const wakeOnTouch = () => {
+            tryPlay();
+            document.removeEventListener('pointerdown', wakeOnTouch);
+        };
+        document.addEventListener('pointerdown', wakeOnTouch);
+
+        let started = false;
+        const startLoop = () => {
+            if (started) return;
+            started = true;
+            predictWebcam();
+        };
+        if (video.readyState >= 2) startLoop();
+        video.addEventListener('loadeddata', startLoop, { once: true });
+        setTimeout(() => {
+            if (video.paused) tryPlay();
+            startLoop();
+        }, 2000);
+
         setStatus('摄像头已开启，伸手试试');
         return true;
     } catch (err) {

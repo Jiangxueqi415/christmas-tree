@@ -393,6 +393,30 @@ button.upload-btn {
     font-family: inherit;
 }
 
+/* 「先随便看看」之后，左下角留一个把口令输回来的入口 */
+#unlock-again {
+    position: fixed;
+    left: 50%;
+    bottom: 74px;
+    transform: translateX(-50%);
+    z-index: 120;
+    padding: 7px 14px;
+    border: 1px solid rgba(212, 175, 55, 0.55);
+    border-radius: 3px;
+    background: rgba(10, 16, 28, 0.85);
+    color: #f0e2b6;
+    font-family: inherit;
+    font-size: 12px;
+    letter-spacing: 1px;
+    cursor: pointer;
+    opacity: 0.85;
+    transition: opacity 0.25s ease;
+}
+
+#unlock-again:hover {
+    opacity: 1;
+}
+
 
 
 /* ---------- 加密照片的密码框 ---------- */

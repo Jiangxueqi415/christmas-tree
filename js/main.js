@@ -68,8 +68,29 @@ async function startPhotoLoading() {
         },
         onSkip: () => {
             loadPlaceholderPhotos();
+            addUnlockAgain(secure);
         },
     });
+}
+
+/**
+ * 「先随便看看」之后树上是占位图。留一个小按钮，随时可以把口令输回来。
+ */
+function addUnlockAgain(manifest) {
+    if (document.getElementById('unlock-again')) return;
+
+    const btn = document.createElement('button');
+    btn.id = 'unlock-again';
+    btn.type = 'button';
+    btn.textContent = '🔒 输入口令加载照片';
+    btn.addEventListener('click', () => {
+        btn.remove();
+        showUnlockGate(manifest, {
+            onUnlocked: (files) => handleImageUpload({ target: { files, value: '' } }),
+            onSkip: () => addUnlockAgain(manifest),
+        });
+    });
+    document.body.appendChild(btn);
 }
 
 /** 随机挑一张照片作为 FOCUS 目标。 */
