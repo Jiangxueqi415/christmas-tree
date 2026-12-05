@@ -14,6 +14,7 @@ import { damp } from './utils.js';
  */
 const _tmpScale = new THREE.Vector3();
 const _tmpTarget = new THREE.Vector3();
+const _tmpWorld = new THREE.Vector3();
 const _invMatrix = new THREE.Matrix4();
 
 /** FOCUS 模式下被选中照片飞到的位置（世界坐标）。 */
@@ -112,8 +113,9 @@ export class Particle {
             this.mesh.rotation.z += this.spinSpeed.z * dt;
         } else if (mode === 'TREE') {
             if (this.type === 'PHOTO') {
-                this.mesh.lookAt(0, this.mesh.position.y, 0);
-                this.mesh.rotateY(Math.PI);
+                // 只绕 Y 轴朝向镜头：照片永远正对观众，又始终保持竖直，不用等它转到正面
+                this.mesh.getWorldPosition(_tmpWorld);
+                this.mesh.lookAt(camera.position.x, _tmpWorld.y, camera.position.z);
             } else {
                 const k = damp(1.0, dt);
                 this.mesh.rotation.x = THREE.MathUtils.lerp(this.mesh.rotation.x, 0, k);

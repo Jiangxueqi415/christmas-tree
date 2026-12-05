@@ -102,9 +102,11 @@ export function addPhotoToScene(texture) {
         return false;
     }
 
-    // 按原图比例缩放，长边固定 1.2，避免照片被拉变形
-    let width = 1.2;
-    let height = 1.2;
+    // 按原图比例缩放，长边固定 base，避免照片被拉变形
+    // 照片少的时候放大一些，否则 3~5 张会小得像邮票
+    const base = photoCount() < 10 ? 1.9 : 1.2;
+    let width = base;
+    let height = base;
     if (texture.image) {
         const aspect = texture.image.width / texture.image.height;
         if (aspect > 1) height = width / aspect;
