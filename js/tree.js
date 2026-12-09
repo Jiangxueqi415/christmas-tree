@@ -12,7 +12,6 @@ import { mainGroup, camera, clock } from './scene.js';
 import { Particle, particleSystem, registerInstancedMesh } from './particle.js';
 import { createCaneTexture } from './utils.js';
 import { cakeRadiusAt } from './cake.js';
-import { CANDLE_GLYPHS } from './candle-shapes.js';
 
 let star = null;
 
@@ -336,97 +335,75 @@ function createFlameTexture() {
 function createCakeDigit() {
     const group = new THREE.Group();
 
-    const waxMaterial = new THREE.MeshStandardMaterial({
-        color: 0xfff0d8,
-        roughness: 0.62,
-        metalness: 0.02,
-        emissive: 0x6a3d12,
-        transparent: true,
-        opacity: 1,
-    });
+    const texture = new THREE.TextureLoader().load('./assets/candle19.png');
+    texture.colorSpace = THREE.SRGBColorSpace;
 
-    const shapes = [];
-    let totalWidth = 0;
+    const width = 7.4;
+    const height = width * (660 / 1024);
 
-    for (const glyph of CANDLE_GLYPHS) {
-        for (const shape of glyph.shapes) {
-            const outer = shape.outer;
-            const ys = outer.map((p) => p[1]);
-            const xs = outer.map((p) => p[0]);
-            const height = Math.max(...ys) - Math.min(...ys);
-            if (height <= 0) continue;
-
-            const scale = CANDLE_HEIGHT / height;
-            const minX = Math.min(...xs);
-            const maxX = Math.max(...xs);
-            const bottom = Math.min(...ys);
-
-            const path = new THREE.Shape();
-            outer.forEach(([x, y], i) => {
-                const px = (x - minX) * scale;
-                const py = (y - bottom) * scale;
-                if (i === 0) path.moveTo(px, py);
-                else path.lineTo(px, py);
-            });
-            path.closePath();
-
-            for (const hole of shape.holes) {
-                const holePath = new THREE.Path();
-                hole.forEach(([x, y], i) => {
-                    const px = (x - minX) * scale;
-                    const py = (y - bottom) * scale;
-                    if (i === 0) holePath.moveTo(px, py);
-                    else holePath.lineTo(px, py);
-                });
-                holePath.closePath();
-                path.holes.push(holePath);
-            }
-
-            shapes.push({ path, width: (maxX - minX) * scale });
-            totalWidth += (maxX - minX) * scale;
-        }
-    }
-
-    totalWidth += CANDLE_GAP * Math.max(0, shapes.length - 1);
-
-    let cursorX = -totalWidth / 2;
-    for (const item of shapes) {
-        const geometry = new THREE.ExtrudeGeometry(item.path, {
-            depth: CANDLE_DEPTH,
-            // 字体轮廓又细又弯，倒角会自己和自己相交、三角化出破洞，
-            // 表现就是数字上出现一条黑线（从破洞露出背后的夜空）
-            bevelEnabled: false,
-            curveSegments: 8,
-        });
-        geometry.translate(-item.width / 2, 0, -CANDLE_DEPTH / 2); // 让几何以字宽中心为原点，火焰才对得准
-
-        const mesh = new THREE.Mesh(geometry, waxMaterial.clone());
-        mesh.position.set(cursorX + item.width / 2, CANDLE_BASE_Y, 0);
-        group.add(mesh);
-
-        // 火焰落在每个字顶的正中
-        const flame = new THREE.Sprite(new THREE.SpriteMaterial({
-            map: createFlameTexture(),
-            color: new THREE.Color(1.45, 0.95, 0.42), // 略高于 1，Bloom 会烧出柔光但不会糊成一块
+    // 正面：贴图直接贴在平面上。
+    // 之前用字体轮廓挤出 3D 蜡体，字体轮廓细弯，三角化会留下破洞（屏幕上是一条黑线），
+    // 换成贴图就不可能再有洞 —— 形状完全由像素决定。
+    const face = new THREE.Mesh(
+        new THREE.PlaneGeometry(width, height),
+        new THREE.MeshBasicMaterial({
+            map: texture,
             transparent: true,
             depthWrite: false,
-            depthTest: false, // 火焰要压在自己的蜡体前面，否则被烛身的正面挡住
-            blending: THREE.AdditiveBlending,
-        }));
-        flame.renderOrder = 9;
-        flame.position.set(cursorX + item.width / 2, CANDLE_BASE_Y + CANDLE_HEIGHT + 0.22, CANDLE_DEPTH / 2 + 0.12);
-        flame.scale.set(0.9, 1.35, 1);
-        flame.userData.phase = Math.random() * Math.PI * 2;
-        flame.userData.baseScale = { x: 0.9, y: 1.35 };
-        group.add(flame);
+            depthTest: false,
+            color: new THREE.Color(1.35, 1.28, 1.15), // 略高于 1，Bloom 烧出柔光
+        })
+    );
+    face.renderOrder = 8;
+    group.add(face);
 
-        cursorX += item.width + CANDLE_GAP;
+    // 「厚度」：同一张图放大一点点、染成象牙色、往后退，看起来就是蜡体的侧面
+    const rimMaterial = (scale, z, color, order) => {
+        const mesh = new THREE.Mesh(
+            new THREE.PlaneGeometry(width * scale, height * scale),
+            new THREE.MeshBasicMaterial({
+                map: texture,
+                transparent: true,
+                depthWrite: false,
+                depthTest: false,
+                color,
+            })
+        );
+        mesh.position.z = z;
+        mesh.renderOrder = order;
+        return mesh;
+    };
+    group.add(rimMaterial(1.045, -0.16, new THREE.Color(0.86, 0.66, 0.38), 7.9));
+    group.add(rimMaterial(1.075, -0.3, new THREE.Color(0.52, 0.36, 0.18), 7.8));
+
+    group.position.set(0, 0.95, 0);
+
+    // 火焰：位置由 tools/make_digit.py 算出来的字心决定，别手抄
+    const GLYPH_CENTERS = [-0.3496, 0.3018];
+    const flames = [];
+    for (const cx of GLYPH_CENTERS) {
+        const flame = new THREE.Sprite(new THREE.SpriteMaterial({
+            map: createFlameTexture(),
+            color: new THREE.Color(1.45, 0.95, 0.42),
+            transparent: true,
+            depthWrite: false,
+            depthTest: false,
+        }));
+        flame.scale.set(1.15, 1.75, 1);
+        flame.position.set(cx * width * 0.5, height * 0.5 - 0.1, 0.42);
+        flame.renderOrder = 9;
+        flame.userData.baseScale = { x: 1.15, y: 1.75 };
+        flame.userData.phase = cx * 7;
+        group.add(flame);
+        flames.push(flame);
     }
 
-    group.visible = false;
     mainGroup.add(group);
     cakeDigit = group;
+
+    return { group, texture, flames };
 }
+
 
 function updateCakeFlames(elapsed) {
     if (!cakeDigit) return;

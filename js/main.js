@@ -52,7 +52,7 @@ function boot() {
         },
         getMode: () => STATE.mode,
         // 调试用：喂一组 21 点手部关键点，验证手势状态机（不需要摄像头）
-        feedGesture: (landmarks) => processGestures({ landmarks: [landmarks] }),
+        feedGesture: (landmarks) => processGestures({ landmarks: landmarks ? [landmarks] : [] }),
         // 调试用：直接聚焦第 N 张照片，验证照片是否真的停在画面正中
         focusPhoto: (index = 0) => {
             const photos = particleSystem.filter((p) => p.type === 'PHOTO');

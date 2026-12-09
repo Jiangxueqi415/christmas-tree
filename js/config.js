@@ -79,7 +79,9 @@ export const CONFIG = {
 
 /** 运行时状态，模块之间共享读写。 */
 export const STATE = {
-    mode: 'TREE',                  // TREE | SCATTER | FOCUS
+    mode: 'TREE',
+    locked: false,           // 锁定后手势不再改形态，但捏合仍可看照片
+    lockedMode: 'TREE',                  // TREE | SCATTER | FOCUS
     focusTarget: null,
     hand: { detected: false, x: 0, y: 0 },
     rotation: { x: 0, y: 0 },

@@ -39,6 +39,12 @@ export function initUI() {
     folderInput.addEventListener('change', handleImageUpload);
     document.getElementById('save-btn').addEventListener('click', onSave);
     document.getElementById('help-btn').addEventListener('click', () => toggleOnboarding(true));
+
+    // 锁定形态：手势再怎么比划也不换形态，只有捏合还能翻照片
+    const lockBtn = document.getElementById('lock-btn');
+    if (lockBtn) {
+        lockBtn.addEventListener('click', () => toggleLock());
+    }
     document.getElementById('onboarding-close').addEventListener('click', () => toggleOnboarding(false));
 
     // 引导层是盖住整屏的模态框，开着的时候点右上角按钮不会有任何反应。
@@ -159,12 +165,41 @@ function onKeyDown(e) {
             STATE.mode = 'SCATTER';
             STATE.focusTarget = null;
             break;
+        case 'l':
+            toggleLock();
+            break;
         case 'c':
             // 没有摄像头时也能直接看生日蛋糕
             STATE.mode = 'CAKE';
             STATE.focusTarget = null;
             break;
     }
+}
+
+/**
+ * 锁定 / 解锁当前形态。
+ * 锁定后 processGestures 会忽略握拳、张开、比心，只放行捏合看照片。
+ */
+export function toggleLock(force) {
+    const next = typeof force === 'boolean' ? force : !STATE.locked;
+    STATE.locked = next;
+
+    if (next) {
+        // 正处在看照片状态时锁定，回到锁定的基础形态
+        STATE.lockedMode = STATE.mode === 'FOCUS' ? STATE.lockedMode || 'TREE' : STATE.mode;
+        if (STATE.mode === 'FOCUS') {
+            STATE.mode = STATE.lockedMode;
+            STATE.focusTarget = null;
+        }
+    }
+
+    const btn = document.getElementById('lock-btn');
+    if (btn) {
+        btn.textContent = next ? '已锁定' : '锁定形态';
+        btn.setAttribute('aria-pressed', String(next));
+        btn.classList.toggle('is-off', next);
+    }
+    toast(next ? '形态已锁定 · 仍可捏合看照片' : '形态已解锁');
 }
 
 /* ---------- 状态显示 ---------- */

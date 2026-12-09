@@ -228,8 +228,12 @@ export function processGestures(result) {
         scatterSince = 0;
         cakeGraceUntil = 0;
         // 手离开了，就别让蛋糕孤零零停在屏幕中间
-        if (STATE.mode === 'CAKE') {
-            STATE.mode = 'TREE';
+        if (STATE.mode === 'FOCUS' && STATE.locked) {
+            // 锁定时手离开画面：回到锁定的形态，而不是把照片留在眼前
+            STATE.mode = STATE.lockedMode || 'TREE';
+            STATE.focusTarget = null;
+        } else if (STATE.mode === 'CAKE') {
+            STATE.mode = STATE.locked ? (STATE.lockedMode || 'TREE') : 'TREE';
             STATE.focusTarget = null;
         }
         setStatus('未检测到手');
@@ -278,6 +282,10 @@ export function processGestures(result) {
     const g = CONFIG.gestures;
     const openHand = metrics.curledCount <= 1 && extensionRatio > g.openExtensionRatio;
 
+    // 捏合必须「手指是伸开的」：握拳时拇指横压在食指上，d48 一样很小（实测 0.09），
+    // 只看拇指食指间距会把握拳误判成捏合。
+    const pinching = pinchRatio < g.pinchRatio && extensionRatio > 1.25;
+
     // ---- 计时器：进入靠严格条件，离开靠「连续多久不像」 ----
     if (strictHeart) {
         if (!heartSince) heartSince = now;
@@ -318,12 +326,24 @@ export function processGestures(result) {
         desired = 'CAKE';
     } else if (extensionRatio < g.fistExtensionRatio) {
         desired = 'TREE';
-    } else if (pinchRatio < g.pinchRatio) {
+    } else if (pinching) {
         desired = 'FOCUS';
     } else if (openHeld) {
         desired = 'SCATTER';
     } else {
         desired = STATE.mode === 'FOCUS' ? (openHand ? 'SCATTER' : STATE.mode) : STATE.mode;
+    }
+
+    // 锁定形态：除了捏合看照片，别的手势一律不生效
+    if (STATE.locked) {
+        const base = STATE.lockedMode || 'TREE';
+        if (pinching) {
+            desired = 'FOCUS';
+        } else if (STATE.mode === 'FOCUS') {
+            desired = base;
+        } else {
+            desired = base;
+        }
     }
 
     if (desired !== STATE.mode) {
