@@ -392,9 +392,6 @@ function createCakeDigit() {
         side: THREE.DoubleSide,
         transparent: true,
         opacity: 1,
-        // 蜡烛永远压在场景最上层：彩带从它前面掠过时不会在蜡体上切出一条黑线
-        depthTest: false,
-        depthWrite: false,
     });
 
     const flames = [];
@@ -435,11 +432,9 @@ function createCakeDigit() {
             color: new THREE.Color(1.45, 0.95, 0.42),
             transparent: true,
             depthWrite: false,
-            depthTest: false,
         }));
         flame.scale.set(0.85, 1.3, 1);
         flame.position.set(cx, CANDLE_BASE_Y + CANDLE_HEIGHT + 0.1, CANDLE_DEPTH / 2 + 0.1);
-        flame.renderOrder = 9;
         flame.userData.baseScale = { x: 0.85, y: 1.3 };
         flame.userData.phase = cx * 7;
         group.add(flame);

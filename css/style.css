@@ -123,8 +123,10 @@ h1 {
 }
 
 .btn-group {
-    display: flex;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
+    justify-items: stretch;
 }
 
 .upload-btn {
@@ -282,13 +284,10 @@ input[type='file'] {
 
     /* 手机上 5 个按钮一行放不下：允许换行，两列排（最后一颗独占一行） */
     .btn-group {
-        flex-wrap: wrap;
-        justify-content: center;
+        gap: 8px;
     }
 
     .upload-btn {
-        min-width: 0;
-        flex: 1 1 calc(50% - 5px);
         padding: 10px 6px;
         letter-spacing: 1px;
     }
