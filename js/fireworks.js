@@ -43,7 +43,7 @@ export function initFireworks() {
     for (let i = 0; i < POOL_SIZE; i++) {
         mesh.setMatrixAt(i, _dummy.matrix);
         mesh.instanceColor.setXYZ(i, 0, 0, 0);
-        sparks.push({ life: 0, maxLife: 1, pos: new THREE.Vector3(), vel: new THREE.Vector3(), hue: 0 });
+        sparks.push({ life: 0, maxLife: 1, pos: new THREE.Vector3(), vel: new THREE.Vector3(), hue: 0, g: GRAVITY });
     }
 
     mainGroup.add(mesh);
@@ -74,6 +74,7 @@ export function burst(origin, count = 90, speed = 11) {
         spark.maxLife = 0.9 + Math.random() * 1.1;
         spark.life = spark.maxLife;
         spark.hue = PALETTE[(Math.random() * PALETTE.length) | 0];
+        spark.g = GRAVITY;
     }
 
     mesh.visible = true;
@@ -98,7 +99,7 @@ export function updateFireworks(dt) {
         alive += 1;
         spark.life -= dt;
 
-        spark.vel.y += GRAVITY * dt;
+        spark.vel.y += spark.g * dt;
         spark.vel.multiplyScalar(Math.pow(DRAG, dt * 60));
         spark.pos.addScaledVector(spark.vel, dt);
 
@@ -119,4 +120,36 @@ export function updateFireworks(dt) {
     mesh.instanceMatrix.needsUpdate = true;
     mesh.instanceColor.needsUpdate = true;
     mesh.visible = alive > 0;
+}
+
+/**
+ * 仙女棒拖尾：从一点源源不断地甩出慢慢飘散的小火星。
+ * 和 burst 的区别是初速很小、几乎不受重力（g 取正值，会轻轻往上飘），
+ * 生命周期也短，所以看起来是「一串跟着星星的碎光」而不是一颗炸开的烟花。
+ */
+export function trail(origin, count = 2, spread = 0.45) {
+    if (!mesh) return;
+
+    for (let i = 0; i < count; i++) {
+        const spark = sparks[cursor % POOL_SIZE];
+        cursor += 1;
+
+        const theta = Math.random() * Math.PI * 2;
+        const z = Math.random() * 2 - 1;
+        const r = Math.sqrt(Math.max(0, 1 - z * z));
+        const speed = 0.5 + Math.random() * 1.6;
+
+        spark.pos.copy(origin);
+        spark.pos.x += (Math.random() - 0.5) * spread;
+        spark.pos.y += (Math.random() - 0.5) * spread;
+        spark.pos.z += (Math.random() - 0.5) * spread;
+
+        spark.vel.set(r * Math.cos(theta) * speed, z * speed * 0.6 + 0.35, r * Math.sin(theta) * speed);
+        spark.maxLife = 0.45 + Math.random() * 0.55;
+        spark.life = spark.maxLife;
+        spark.hue = PALETTE[(Math.random() * PALETTE.length) | 0];
+        spark.g = 0.9; // 轻轻上飘，像被热气托着
+    }
+
+    mesh.visible = true;
 }

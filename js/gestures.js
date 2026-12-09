@@ -22,9 +22,15 @@ const MODE_LABEL = {
 };
 
 /** 比心要连续保持多久才算数（毫秒）。太短会被路过的姿势误触，太长又显得迟钝。 */
-const HEART_HOLD_MS = 320;
+const HEART_HOLD_MS = 260;      // 进入蛋糕需要连续「比心」这么久
+const HEART_RELEASE_MS = 300;   // 连续这么久不像比心才允许离开蛋糕
+const SCATTER_HOLD_MS = 650;    // 张开手要停这么久才炸开，避免挥手误触
 
 let heartSince = 0;
+let heartLostSince = 0;
+let scatterSince = 0;
+let cakeGraceUntil = 0;
+
 
 // 连续出错多少帧才提示用户（偶发单帧失败不值得打扰）
 const ERROR_LIMIT = 30;
@@ -189,14 +195,38 @@ export function isFingerHeart(lm, handSize, pinchRatio, extensionRatio) {
     return curledCount >= 3 && extensionRatio > 1.45 && pinchRatio < 1.25;
 }
 
+
+/**
+ * 「像比心」的宽松判定：只用来**保持**蛋糕状态，不用来判断进入。
+ *
+ * 用户实测发现，真正的比心在连续几帧里 curl 会从 3 掉到 2、ext 会从 1.45 掉到 1.33，
+ * 用严格条件会让状态一帧一变，表现就是「比心之后乱跳」。
+ * 所以进入用严格条件（isFingerHeart），维持用这条更松的线 + 时间滞回。
+ */
+export function isHeartLike(lm, handSize, pinchRatio, extensionRatio) {
+    if (!lm || lm.length < 21) return false;
+    if (handSize <= 0.02) return false;
+
+    const { curledCount } = heartMetrics(lm, handSize);
+    return curledCount >= 2 && extensionRatio > 1.15 && pinchRatio < 1.4;
+}
+
 /**
  * 用「相对比例」而非绝对像素距离判定手势，
  * 这样手离摄像头远近不同也能稳定识别。
  */
+function pickFocusTarget() {
+    const photos = particleSystem.filter((p) => p.type === 'PHOTO');
+    return photos.length ? photos[Math.floor(Math.random() * photos.length)].mesh : null;
+}
+
 export function processGestures(result) {
     if (!result.landmarks?.length) {
         STATE.hand.detected = false;
         heartSince = 0;
+        heartLostSince = 0;
+        scatterSince = 0;
+        cakeGraceUntil = 0;
         // 手离开了，就别让蛋糕孤零零停在屏幕中间
         if (STATE.mode === 'CAKE') {
             STATE.mode = 'TREE';
@@ -235,45 +265,73 @@ export function processGestures(result) {
     const extensionRatio = avgTipDist / handSize;
     const pinchRatio = Math.hypot(lm[4].x - lm[8].x, lm[4].y - lm[8].y) / handSize;
 
-    const heart = isFingerHeart(lm, handSize, pinchRatio, extensionRatio);
     const now = performance.now();
-    if (heart) {
+    const strictHeart = isFingerHeart(lm, handSize, pinchRatio, extensionRatio);
+    const heartLike = isHeartLike(lm, handSize, pinchRatio, extensionRatio);
+    const metrics = heartMetrics(lm, handSize);
+
+    setDebug(
+        `size ${handSize.toFixed(3)} · ext ${extensionRatio.toFixed(2)} · d48 ${metrics.d48.toFixed(2)} · ` +
+        `curl ${metrics.curledCount} · out ${metrics.indexOut.toFixed(2)} · heart ${heartLike ? 'Y' : 'n'}`
+    );
+
+    const g = CONFIG.gestures;
+    const openHand = metrics.curledCount <= 1 && extensionRatio > g.openExtensionRatio;
+
+    // ---- 计时器：进入靠严格条件，离开靠「连续多久不像」 ----
+    if (strictHeart) {
         if (!heartSince) heartSince = now;
     } else {
         heartSince = 0;
     }
-    const heartHeld = heart && now - heartSince >= HEART_HOLD_MS;
 
-    const metrics = heartMetrics(lm, handSize);
-    setDebug(
-        `size ${handSize.toFixed(3)} · ext ${extensionRatio.toFixed(2)} · d48 ${metrics.d48.toFixed(2)} · ` +
-        `curl ${metrics.curledCount} · out ${metrics.indexOut.toFixed(2)} · heart ${heart ? 'Y' : 'n'}`
-    );
+    if (heartLike) {
+        heartLostSince = 0;
+    } else if (!heartLostSince) {
+        heartLostSince = now;
+    }
 
-    const g = CONFIG.gestures;
+    if (openHand) {
+        if (!scatterSince) scatterSince = now;
+    } else {
+        scatterSince = 0;
+    }
 
-    // 比心必须最先判：它的前三指姿势和握拳、后两指和捏合都重合
-    if (heartHeld) {
-        STATE.mode = 'CAKE';
-        STATE.focusTarget = null;
-    } else if (extensionRatio < g.fistExtensionRatio) {
-        STATE.mode = 'TREE';
-        STATE.focusTarget = null;
-    } else if (pinchRatio < g.pinchRatio) {
-        if (STATE.mode !== 'FOCUS') {
-            STATE.mode = 'FOCUS';
-            const photos = particleSystem.filter((p) => p.type === 'PHOTO');
-            STATE.focusTarget = photos.length
-                ? photos[Math.floor(Math.random() * photos.length)].mesh
-                : null;
+    const heartHeld = heartSince > 0 && now - heartSince >= HEART_HOLD_MS;
+    const heartReleased = heartLostSince > 0 && now - heartLostSince >= HEART_RELEASE_MS;
+    const openHeld = scatterSince > 0 && now - scatterSince >= SCATTER_HOLD_MS;
+
+    // ---- 目标形态 ----
+    let desired = STATE.mode;
+
+    if (STATE.mode === 'CAKE') {
+        // 已经在蛋糕里：只要没有「连续 300ms 都不像比心」就钉死在这儿。
+        // 注意这里不能再受 cakeGraceUntil 约束，否则刚进去就被自己踢出来。
+        if (!heartReleased) {
+            desired = 'CAKE';
+        } else if (openHeld) {
+            desired = 'SCATTER';
+        } else {
+            desired = 'TREE'; // 松手的中间态也回树，不回星云
         }
-    } else if (extensionRatio > g.openExtensionRatio) {
-        STATE.mode = 'SCATTER';
-        STATE.focusTarget = null;
-    } else if (STATE.mode === 'CAKE') {
-        // 比心松手的瞬间往往既不是拳也不是掌，这里显式退回圣诞树
-        STATE.mode = 'TREE';
-        STATE.focusTarget = null;
+    } else if (heartHeld) {
+        desired = 'CAKE';
+    } else if (extensionRatio < g.fistExtensionRatio) {
+        desired = 'TREE';
+    } else if (pinchRatio < g.pinchRatio) {
+        desired = 'FOCUS';
+    } else if (openHeld) {
+        desired = 'SCATTER';
+    } else {
+        desired = STATE.mode === 'FOCUS' ? (openHand ? 'SCATTER' : STATE.mode) : STATE.mode;
+    }
+
+    if (desired !== STATE.mode) {
+        // 进蛋糕给一段保护期：刚变完蛋糕，任何手势都别立刻把它顶掉
+        if (desired === 'CAKE') cakeGraceUntil = now + 900;
+
+        STATE.mode = desired;
+        STATE.focusTarget = desired === 'FOCUS' ? pickFocusTarget() : null;
     }
 
     setStatus(MODE_LABEL[STATE.mode] ?? STATE.mode);

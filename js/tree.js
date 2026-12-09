@@ -7,7 +7,7 @@
  */
 import * as THREE from 'three';
 import { CONFIG, STATE } from './config.js';
-import { burst } from './fireworks.js';
+import { burst, trail } from './fireworks.js';
 import { mainGroup, camera, clock } from './scene.js';
 import { Particle, particleSystem, registerInstancedMesh } from './particle.js';
 import { createCaneTexture } from './utils.js';
@@ -589,6 +589,7 @@ export function createDust() {
 const _burstOrigin = new THREE.Vector3();
 let celebratePrevMode = 'TREE';
 let celebrateTimer = 0;
+let trailTimer = 0;
 
 /**
  * 蛋糕形态的庆祝：刚变形时炸一朵大的，之后星星每绕一段就放一朵小的。
@@ -611,6 +612,16 @@ export function updateCelebration(dt) {
         if (star) {
             _burstOrigin.copy(star.position);
             burst(_burstOrigin, 46, 9.5);
+        }
+    }
+
+    // 星星的仙女棒拖尾：按时间累积发射，保证在任何帧率下密度都一样
+    if (star) {
+        trailTimer += dt;
+        const step = 1 / 90;
+        while (trailTimer >= step) {
+            trailTimer -= step;
+            trail(star.position, 1, 0.42);
         }
     }
 }
