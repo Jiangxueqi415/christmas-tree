@@ -18,7 +18,13 @@ const MODE_LABEL = {
     TREE: '握拳 · 聚成树',
     SCATTER: '张开 · 星云',
     FOCUS: '捏合 · 看照片',
+    CAKE: '比心 · 生日蛋糕',
 };
+
+/** 比心要连续保持多久才算数（毫秒）。太短会被路过的姿势误触，太长又显得迟钝。 */
+const HEART_HOLD_MS = 320;
+
+let heartSince = 0;
 
 // 连续出错多少帧才提示用户（偶发单帧失败不值得打扰）
 const ERROR_LIMIT = 30;
@@ -136,12 +142,48 @@ function predictWebcam() {
 }
 
 /**
+ * 单手「比心」（指心）：拇指尖和食指尖靠拢成一个小圈，其余三指蜷起。
+ *
+ * 它和「捏合」的前半段几乎一样，只能靠后三指是否蜷起来区分 ——
+ * 因此这个判定必须排在捏合前面。所有阈值都用相对比例，
+ * 免得手离镜头远近不同就失效。
+ *
+ * @param {Array<{x:number,y:number,z:number}>} lm 21 个手部关键点
+ * @param {number} handSize 手腕→中指指根的距离
+ * @param {number} pinchRatio 拇指尖到食指尖的距离 / handSize
+ */
+export function isFingerHeart(lm, handSize, pinchRatio) {
+    if (!lm || lm.length < 21) return false;
+    if (pinchRatio > 0.45) return false;
+
+    const dist = (a, b) => Math.hypot(lm[a].x - lm[b].x, lm[a].y - lm[b].y);
+
+    // 中指 / 无名指 / 小指蜷起：指尖比第二关节更靠近手腕
+    const curled = [12, 16, 20].every((tip) => dist(tip, 0) < dist(tip - 2, 0) * 0.99);
+
+    // 食指回勾：图像坐标 y 轴向下，指尖比第一关节更靠下
+    const indexFolded = lm[8].y > lm[6].y - 0.01;
+
+    // 两颗指尖确实贴在一起，而不是悬在附近
+    const tipsClose = pinchRatio < 0.38;
+
+    // 手势整体大小要合理，太小的手（离得远）直接忽略
+    return curled && indexFolded && tipsClose && handSize > 0.02;
+}
+
+/**
  * 用「相对比例」而非绝对像素距离判定手势，
  * 这样手离摄像头远近不同也能稳定识别。
  */
-function processGestures(result) {
+export function processGestures(result) {
     if (!result.landmarks?.length) {
         STATE.hand.detected = false;
+        heartSince = 0;
+        // 手离开了，就别让蛋糕孤零零停在屏幕中间
+        if (STATE.mode === 'CAKE') {
+            STATE.mode = 'TREE';
+            STATE.focusTarget = null;
+        }
         setStatus('未检测到手');
         setDebug('—');
         return;
@@ -175,14 +217,26 @@ function processGestures(result) {
     const extensionRatio = avgTipDist / handSize;
     const pinchRatio = Math.hypot(lm[4].x - lm[8].x, lm[4].y - lm[8].y) / handSize;
 
+    const heart = isFingerHeart(lm, handSize, pinchRatio);
+    const now = performance.now();
+    if (heart) {
+        if (!heartSince) heartSince = now;
+    } else {
+        heartSince = 0;
+    }
+    const heartHeld = heart && now - heartSince >= HEART_HOLD_MS;
+
     setDebug(
-        `size ${handSize.toFixed(3)} · ext ${extensionRatio.toFixed(2)} · pinch ${pinchRatio.toFixed(2)}`
+        `size ${handSize.toFixed(3)} · ext ${extensionRatio.toFixed(2)} · pinch ${pinchRatio.toFixed(2)} · heart ${heart ? 'Y' : 'n'}`
     );
 
     const g = CONFIG.gestures;
 
-    // 先判握拳：否则大拇指贴近食指时会被误判成「捏合」
-    if (extensionRatio < g.fistExtensionRatio) {
+    // 比心必须最先判：它的前三指姿势和握拳、后两指和捏合都重合
+    if (heartHeld) {
+        STATE.mode = 'CAKE';
+        STATE.focusTarget = null;
+    } else if (extensionRatio < g.fistExtensionRatio) {
         STATE.mode = 'TREE';
         STATE.focusTarget = null;
     } else if (pinchRatio < g.pinchRatio) {
@@ -195,6 +249,10 @@ function processGestures(result) {
         }
     } else if (extensionRatio > g.openExtensionRatio) {
         STATE.mode = 'SCATTER';
+        STATE.focusTarget = null;
+    } else if (STATE.mode === 'CAKE') {
+        // 比心松手的瞬间往往既不是拳也不是掌，这里显式退回圣诞树
+        STATE.mode = 'TREE';
         STATE.focusTarget = null;
     }
 

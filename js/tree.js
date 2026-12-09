@@ -75,6 +75,7 @@ export function createTree() {
 
     createGarlands();
     createGroundGlow();
+    createCakeBody();
 
     star = createStar();
     mainGroup.add(star);
@@ -113,6 +114,13 @@ function makeInstancedMesh(geometry, material, count) {
  */
 export function updateStar() {
     if (!star) return;
+
+    // 蛋糕形态时星星降到蜡烛正上方，像插在蛋糕上的星形烟花；
+    // 回到树形再慢慢升回树顶
+    const cakeMode = STATE.mode === 'CAKE';
+    const targetY = cakeMode ? 4.6 : CONFIG.particles.treeHeight / 2 + 1.2;
+    star.position.y += (targetY - star.position.y) * 0.06;
+    if (starHalo) starHalo.position.y += (targetY - starHalo.position.y) * 0.06;
 
     star.lookAt(camera.position);
 
@@ -282,6 +290,127 @@ function createStarHalo() {
     starHalo.scale.setScalar(6.6);
     starHalo.position.set(0, CONFIG.particles.treeHeight / 2 + 1.2, 0);
     mainGroup.add(starHalo);
+}
+
+/* ------------------------------------------------------------------ *
+ * 蛋糕本体：三层奶油色实体 + 五根蜡烛
+ * 粒子负责「装饰物」，实体负责让蛋糕一眼认得出是什么。
+ * ------------------------------------------------------------------ */
+
+let cakeBody = null;
+let cakeBodyFade = 0;
+let cakeFlames = [];
+
+function createCakeBody() {
+    const group = new THREE.Group();
+    group.visible = false;
+
+    const cream = new THREE.MeshStandardMaterial({
+        color: 0xe8d4b4,
+        roughness: 0.66,
+        metalness: 0.08,
+        emissive: 0x1c1206,
+        emissiveIntensity: 0.2,
+        transparent: true,
+        opacity: 0,
+        depthWrite: true,
+    });
+
+    const frosting = new THREE.MeshStandardMaterial({
+        color: 0xfff6e6,
+        roughness: 0.45,
+        metalness: 0.05,
+        emissive: 0x3a2a10,
+        emissiveIntensity: 0.4,
+        transparent: true,
+        opacity: 0,
+    });
+
+    const plateMat = new THREE.MeshStandardMaterial({
+        color: 0xc79a55,
+        roughness: 0.42,
+        metalness: 0.9,
+        transparent: true,
+        opacity: 0,
+    });
+
+    // y0/y1 与 cake.js 里的分层严格对齐，粒子才会正好包在外壁上
+    const layers = [
+        { r: 7.5, y0: -11.4, y1: -7.3 },
+        { r: 5.2, y0: -7.3, y1: -4.1 },
+        { r: 3.2, y0: -4.1, y1: -1.5 },
+    ];
+
+    for (const layer of layers) {
+        const height = layer.y1 - layer.y0;
+        const body = new THREE.Mesh(new THREE.CylinderGeometry(layer.r, layer.r * 1.02, height, 48, 1), cream);
+        body.position.y = layer.y0 + height / 2;
+        group.add(body);
+
+        // 每层顶上加一圈奶油边，台阶感更明显
+        const rim = new THREE.Mesh(new THREE.TorusGeometry(layer.r, 0.22, 8, 48), frosting);
+        rim.rotation.x = Math.PI / 2;
+        rim.position.y = layer.y1;
+        group.add(rim);
+    }
+
+    const plate = new THREE.Mesh(new THREE.CylinderGeometry(9.9, 10.1, 0.4, 56), plateMat);
+    plate.position.y = -11.65;
+    group.add(plate);
+
+    // 五根蜡烛 + 火苗
+    const candleMat = new THREE.MeshStandardMaterial({
+        color: 0xfff4e2, roughness: 0.5, metalness: 0.1,
+        emissive: 0x33220c, emissiveIntensity: 0.4,
+        transparent: true, opacity: 0,
+    });
+    const flameMat = new THREE.MeshBasicMaterial({
+        color: 0xffc06a, transparent: true, opacity: 0,
+        blending: THREE.AdditiveBlending, depthWrite: false,
+    });
+
+    for (let i = 0; i < 5; i++) {
+        const angle = (i / 5) * Math.PI * 2 + 0.4;
+        const x = Math.cos(angle) * 1.9;
+        const z = Math.sin(angle) * 1.9;
+
+        const candle = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.15, 3.2, 12), candleMat);
+        candle.position.set(x, -1.5 + 1.6, z);
+        group.add(candle);
+
+        const flame = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 12), flameMat);
+        flame.position.set(x, 2.06, z);
+        flame.scale.y = 1.6;
+        group.add(flame);
+        cakeFlames.push(flame);
+    }
+
+    cakeBody = group;
+    cakeBody.materials = [cream, frosting, plateMat, candleMat, flameMat];
+    mainGroup.add(group);
+}
+
+export function updateCakeBody(dt) {
+    if (!cakeBody) return;
+
+    const target = STATE.mode === 'CAKE' ? 1 : 0;
+    cakeBodyFade += (target - cakeBodyFade) * Math.min(1, dt * 2.6);
+    cakeBody.visible = cakeBodyFade > 0.02;
+
+    const [cream, frosting, plateMat, candleMat, flameMat] = cakeBody.materials;
+    cream.opacity = 0.96 * cakeBodyFade;
+    frosting.opacity = 0.98 * cakeBodyFade;
+    plateMat.opacity = cakeBodyFade;
+    candleMat.opacity = 0.98 * cakeBodyFade;
+    flameMat.opacity = 0.85 * cakeBodyFade;
+
+    // 火苗跳动
+    const t = clock.elapsedTime;
+    cakeFlames.forEach((flame, i) => {
+        const flicker = 0.85 + 0.25 * Math.sin(t * 11 + i * 2.3) + 0.1 * Math.sin(t * 23 + i);
+        flame.scale.set(1, 1.6 * flicker, 1);
+        flame.material.opacity = 0.8 * cakeBodyFade * (0.85 + 0.15 * flicker);
+    });
 }
 
 /** 树下的一圈暖光，像灯照在地板上。 */

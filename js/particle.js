@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { CONFIG } from './config.js';
 import { camera, mainGroup, clock } from './scene.js';
 import { damp } from './utils.js';
+import { randomCakePoint } from './cake.js';
 
 /**
  * 复用的临时对象。
@@ -46,6 +47,7 @@ export class Particle {
         this.instanced = instanced;
 
         this.posTree = new THREE.Vector3();
+        this.posCake = new THREE.Vector3();
         this.posScatter = new THREE.Vector3();
         this.baseScale = mesh.scale.x;
 
@@ -63,10 +65,15 @@ export class Particle {
         this.randomizeScatterPosition(this.isDust ? 12 : 8, this.isDust ? 20 : 12);
 
         if (this.type === 'PHOTO') {
-            // 照片的树形位置由 photos.js 的 updatePhotoLayout() 统一排布
+            // 照片的树形 / 蛋糕位置由 photos.js 的 updatePhotoLayout() 统一排布
             this.posTree.set(0, 0, 0);
+            this.posCake.set(0, 0, 0);
             return;
         }
+
+        // 蛋糕形态的位置：一次算好存着，比心时直接插值过去
+        const cake = randomCakePoint();
+        this.posCake.set(cake.x, cake.y, cake.z);
 
         const h = CONFIG.particles.treeHeight;
         let t = Math.pow(Math.random(), 0.8);
@@ -101,6 +108,8 @@ export class Particle {
             target = _tmpTarget.copy(FOCUS_WORLD_POS).applyMatrix4(_invMatrix);
         } else if (mode === 'SCATTER' || mode === 'FOCUS') {
             target = this.posScatter;
+        } else if (mode === 'CAKE') {
+            target = this.posCake;
         } else {
             target = this.posTree;
         }
@@ -111,6 +120,17 @@ export class Particle {
             this.mesh.rotation.x += this.spinSpeed.x * dt;
             this.mesh.rotation.y += this.spinSpeed.y * dt;
             this.mesh.rotation.z += this.spinSpeed.z * dt;
+        } else if (mode === 'CAKE') {
+            // 蛋糕形态：照片照样正对镜头，装饰物极缓慢自转，保持「静止的蛋糕」的感觉
+            if (this.type === 'PHOTO') {
+                this.mesh.getWorldPosition(_tmpWorld);
+                this.mesh.lookAt(camera.position.x, _tmpWorld.y, camera.position.z);
+            } else {
+                const k = damp(2.0, dt);
+                this.mesh.rotation.x = THREE.MathUtils.lerp(this.mesh.rotation.x, 0, k);
+                this.mesh.rotation.z = THREE.MathUtils.lerp(this.mesh.rotation.z, 0, k);
+                this.mesh.rotation.y += 0.15 * dt;
+            }
         } else if (mode === 'TREE') {
             if (this.type === 'PHOTO') {
                 // 只绕 Y 轴朝向镜头：照片永远正对观众，又始终保持竖直，不用等它转到正面
@@ -141,6 +161,8 @@ export class Particle {
             return this.baseScale * (0.8 + 0.4 * Math.sin(clock.elapsedTime * 4 + this.mesh.id));
         }
         if (mode === 'SCATTER' && this.type === 'PHOTO') return this.baseScale * 2.5;
+        // 蛋糕上挤满了装饰物，照片放大一点才看得清
+        if (mode === 'CAKE' && this.type === 'PHOTO') return this.baseScale * 1.3;
         if (mode === 'FOCUS') return isFocused ? 4.5 : this.baseScale * 0.8;
         return this.baseScale;
     }

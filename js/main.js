@@ -3,7 +3,7 @@
  */
 import { CONFIG, STATE, applyQuality } from './config.js';
 import { initScene, composer, controls, mainGroup, clock } from './scene.js';
-import { createTree, createDust, updateStar, updateGarlands } from './tree.js';
+import { createTree, createDust, updateStar, updateGarlands, updateCakeBody } from './tree.js';
 import { createSnow, updateSnow } from './snow.js';
 import { initPhotos, loadInitialPhotos, handleImageUpload, loadPlaceholderPhotos, photoCount } from './photos.js';
 import { readSecureManifest, showUnlockGate } from './secure.js';
@@ -41,7 +41,15 @@ function boot() {
     startPhotoLoading();
 
     // 方便自动化检查当前挂了几张照片
-    window.__treeDebug = { photoCount };
+    window.__treeDebug = {
+        photoCount,
+        // 调试用：没有摄像头时也能直接看蛋糕形态
+        setMode: (mode) => {
+            STATE.mode = mode;
+            STATE.focusTarget = null;
+        },
+        getMode: () => STATE.mode,
+    };
 
     if (isDemoMode()) return;
 
@@ -118,6 +126,7 @@ function animate() {
     updateSnow(dt);
     updateStar();
     updateGarlands(clock.elapsedTime, dt);
+    updateCakeBody(dt);
 
     controls.update();
     composer.render();

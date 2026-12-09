@@ -6,6 +6,7 @@ import { CONFIG } from './config.js';
 import { mainGroup } from './scene.js';
 import { Particle, particleSystem } from './particle.js';
 import { createPlaceholderTexture } from './utils.js';
+import { cakePhotoAnchor } from './cake.js';
 
 /**
  * 黄金角。照片沿螺旋排布时只按高度算角度会退化：
@@ -197,6 +198,10 @@ export function updatePhotoLayout() {
         const angle = normalizedH * Math.PI * 2 * CONFIG.photos.loops + i * GOLDEN_ANGLE;
 
         p.posTree.set(Math.cos(angle) * r, y, Math.sin(angle) * r);
+
+        // 蛋糕形态：比心时照片沿外圈螺旋贴上去
+        const cake = cakePhotoAnchor(i, photos.length);
+        p.posCake.set(cake.x, cake.y, cake.z);
     });
 }
 
