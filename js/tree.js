@@ -6,7 +6,7 @@
  * 这是中低端设备能跑满帧的关键。
  */
 import * as THREE from 'three';
-import { CONFIG } from './config.js';
+import { CONFIG, STATE } from './config.js';
 import { mainGroup, camera, clock } from './scene.js';
 import { Particle, particleSystem, registerInstancedMesh } from './particle.js';
 import { createCaneTexture } from './utils.js';
@@ -73,8 +73,12 @@ export function createTree() {
         }
     });
 
+    createGarlands();
+    createGroundGlow();
+
     star = createStar();
     mainGroup.add(star);
+    createStarHalo();
 }
 
 /** 按权重把 total 个名额分配给各种装饰物。 */
@@ -113,7 +117,194 @@ export function updateStar() {
     star.lookAt(camera.position);
 
     // 轻微的明暗呼吸，让树顶不至于死板
-    star.material.emissiveIntensity = 1.0 + 0.35 * Math.sin(clock.elapsedTime * 1.6);
+    const pulse = Math.sin(clock.elapsedTime * 1.6);
+    star.material.emissiveIntensity = 1.15 + 0.45 * pulse;
+
+    if (starHalo) {
+        starHalo.scale.setScalar(6.4 + 0.7 * pulse);
+        starHalo.material.opacity = 0.46 + 0.12 * pulse;
+    }
+}
+
+/* ------------------------------------------------------------------ *
+ * 华丽度：金色彩带 + 螺旋彩灯 + 树顶星辉 + 地面光池
+ * ------------------------------------------------------------------ */
+
+let garlandBulbs = null;
+let starHalo = null;
+let groundGlow = null;
+let garlandMaterials = [];
+let garlandFade = 1;
+
+const _bulbColor = new THREE.Color();
+
+/** 画一张径向渐变贴图，光晕 / 地面光池共用。 */
+function radialTexture(stops, size = 128) {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    const gradient = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+    for (const [offset, color] of stops) gradient.addColorStop(offset, color);
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, size, size);
+
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    return texture;
+}
+
+/** 树在高度 t（0=底部，1=顶部）处的半径 —— 和粒子排布的锥面保持一致。 */
+function treeRadiusAt(t) {
+    return Math.max(CONFIG.particles.treeRadius * (1 - t), 0.5);
+}
+
+/**
+ * 沿树身缠两条金色缎带，缎带上串一圈会呼吸的彩灯。
+ * 缎带是 TubeGeometry，两条只有 2 个 draw call；彩灯是一个 InstancedMesh，
+ * 每帧只改 instanceColor（不动矩阵），所以 500 多颗灯几乎不增加 CPU 成本。
+ */
+function createGarlands() {
+    const h = CONFIG.particles.treeHeight;
+    const strands = 2;
+    const turns = 3.4;
+    const bulbsPerStrand = Math.max(70, Math.round(CONFIG.particles.count * 0.24));
+    const total = bulbsPerStrand * strands;
+
+    const ribbonMat = new THREE.MeshStandardMaterial({
+        color: 0xffd489,
+        metalness: 1.0,
+        roughness: 0.28,
+        emissive: 0x7a4a00,
+        emissiveIntensity: 0.4,
+        transparent: true,
+        opacity: 1,
+    });
+
+    const bulbMat = new THREE.MeshBasicMaterial({
+        transparent: true,
+        opacity: 0.98,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+    });
+
+    bulbMat.transparent = true;
+    garlandMaterials = [ribbonMat, bulbMat];
+
+    const mesh = new THREE.InstancedMesh(new THREE.SphereGeometry(0.115, 6, 6), bulbMat, total);
+    mesh.instanceMatrix.setUsage(THREE.StaticDrawUsage);
+    mesh.frustumCulled = false;
+    mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(total * 3), 3);
+    mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
+    mainGroup.add(mesh);
+    registerInstancedMesh(mesh);
+
+    // 金 / 暖白 / 橙 / 淡粉 —— 一盏一盏错开，像真的灯串
+    const palette = [0xffd9a0, 0xfff4dc, 0xffb469, 0xffd6dd];
+    const items = [];
+    const dummy = new THREE.Object3D();
+
+    for (let s = 0; s < strands; s++) {
+        const points = [];
+        const steps = 150;
+        for (let i = 0; i <= steps; i++) {
+            const t = i / steps;
+            const y = t * h - h / 2;
+            const r = treeRadiusAt(t) * 1.05 + 0.2;
+            const angle = s * Math.PI + t * turns * Math.PI * 2;
+            points.push(new THREE.Vector3(Math.cos(angle) * r, y, Math.sin(angle) * r));
+        }
+
+        const curve = new THREE.CatmullRomCurve3(points);
+        const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 220, 0.062, 6, false), ribbonMat);
+        mainGroup.add(tube);
+
+        for (let i = 0; i < bulbsPerStrand; i++) {
+            const u = Math.min(0.999, (i + 0.5) / bulbsPerStrand);
+            const point = curve.getPointAt(u);
+            const index = s * bulbsPerStrand + i;
+
+            dummy.position.copy(point);
+            dummy.scale.setScalar(0.85 + Math.random() * 0.5);
+            dummy.updateMatrix();
+            mesh.setMatrixAt(index, dummy.matrix);
+
+            items.push({
+                index,
+                phase: Math.random() * Math.PI * 2,
+                speed: 1.1 + Math.random() * 2.4,
+                color: palette[(Math.random() * palette.length) | 0],
+            });
+        }
+    }
+
+    garlandBulbs = { mesh, items };
+}
+
+/** 每帧更新彩灯亮度；写入 HDR 颜色让 Bloom 把亮的那几颗烧出光晕。 */
+export function updateGarlands(elapsed, dt = 0.016) {
+    if (!garlandBulbs) return;
+
+    // 散开 / 聚焦时彩带与光池一起淡出 —— 否则树炸开后两条金链子会悬在半空
+    const target = STATE.mode === 'TREE' ? 1 : 0;
+    garlandFade += (target - garlandFade) * Math.min(1, dt * 3.2);
+    for (const material of garlandMaterials) material.opacity = garlandFade;
+    if (groundGlow) groundGlow.material.opacity = 0.34 * garlandFade;
+
+    const { mesh, items } = garlandBulbs;
+    for (const item of items) {
+        const twinkle = 0.5 + 0.5 * Math.sin(elapsed * item.speed + item.phase);
+        _bulbColor.setHex(item.color).multiplyScalar(0.32 + 0.95 * twinkle);
+        mesh.instanceColor.setXYZ(item.index, _bulbColor.r, _bulbColor.g, _bulbColor.b);
+    }
+    mesh.instanceColor.needsUpdate = true;
+}
+
+/** 树顶星星背后的一团光，让金色星芒有「溢出」感。 */
+function createStarHalo() {
+    const texture = radialTexture([
+        [0.0, 'rgba(255,246,222,0.95)'],
+        [0.28, 'rgba(255,222,150,0.45)'],
+        [0.62, 'rgba(255,196,110,0.12)'],
+        [1.0, 'rgba(255,170,80,0)'],
+    ]);
+
+    const material = new THREE.SpriteMaterial({
+        map: texture,
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0.55,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        depthTest: false,
+    });
+
+    starHalo = new THREE.Sprite(material);
+    starHalo.scale.setScalar(6.6);
+    starHalo.position.set(0, CONFIG.particles.treeHeight / 2 + 1.2, 0);
+    mainGroup.add(starHalo);
+}
+
+/** 树下的一圈暖光，像灯照在地板上。 */
+function createGroundGlow() {
+    const texture = radialTexture([
+        [0.0, 'rgba(255,222,170,0.42)'],
+        [0.30, 'rgba(255,190,110,0.16)'],
+        [0.65, 'rgba(255,170,90,0.03)'],
+        [1.0, 'rgba(255,150,60,0)'],
+    ], 256);
+
+    const material = new THREE.MeshBasicMaterial({
+        map: texture,
+        transparent: true,
+        opacity: 0.34,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+    });
+
+    groundGlow = new THREE.Mesh(new THREE.PlaneGeometry(26, 26), material);
+    groundGlow.rotation.x = -Math.PI / 2;
+    groundGlow.position.y = -CONFIG.particles.treeHeight / 2 - 0.1;
+    mainGroup.add(groundGlow);
 }
 
 function createStar() {
