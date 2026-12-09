@@ -174,13 +174,17 @@ export function heartMetrics(lm, handSize) {
  * 1. 比心时两颗指尖是真的贴住（d48 ≈ 0.05–0.2），握拳时拇指横压在指背上，通常 > 0.3；
  * 2. 比心时食指虽然回勾，但指尖仍支在手掌外面（indexOut 大），握拳时指尖收进掌心。
  */
-export function isFingerHeart(lm, handSize, pinchRatio) {
+export function isFingerHeart(lm, handSize, pinchRatio, extensionRatio) {
     if (!lm || lm.length < 21) return false;
     if (handSize <= 0.02) return false;
 
-    const { curledCount, indexOut } = heartMetrics(lm, handSize);
+    const { curledCount } = heartMetrics(lm, handSize);
 
-    return pinchRatio < 0.34 && curledCount >= 2 && indexOut > 0.6;
+    // 实测（用户真手）：
+    //   握拳 → ext 0.93 · d48 0.09 · curl 3
+    //   比心 → ext 1.39 · d48 0.34 · curl 3
+    // 两者都是三指蜷起，唯一稳定分开的是 ext：握拳时五指全缩，比心时食指还支在外面。
+    return curledCount >= 2 && pinchRatio < 0.55 && extensionRatio > 1.25;
 }
 
 /**
@@ -229,7 +233,7 @@ export function processGestures(result) {
     const extensionRatio = avgTipDist / handSize;
     const pinchRatio = Math.hypot(lm[4].x - lm[8].x, lm[4].y - lm[8].y) / handSize;
 
-    const heart = isFingerHeart(lm, handSize, pinchRatio);
+    const heart = isFingerHeart(lm, handSize, pinchRatio, extensionRatio);
     const now = performance.now();
     if (heart) {
         if (!heartSince) heartSince = now;

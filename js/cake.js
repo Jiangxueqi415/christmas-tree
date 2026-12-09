@@ -19,8 +19,8 @@ const TIERS = [
 const CANDLE_COUNT = 5;
 const CANDLE_RING = 1.9;
 const CANDLE_Y0 = -1.5;
-const CANDLE_TOP = 1.7;
-const FLAME_TOP = 3.1;
+const CANDLE_TOP = 2.1;
+const FLAME_TOP = 3.7;
 
 const rand = (a, b) => a + Math.random() * (b - a);
 
@@ -34,8 +34,8 @@ const ZONES = [
     { name: 'TIER2', weight: 0.19 },
     { name: 'TIER3', weight: 0.14 },
     { name: 'RIM', weight: 0.22 },
-    { name: 'CANDLE', weight: 0.03 },
-    { name: 'FLAME', weight: 0.10 },
+    { name: 'CANDLE', weight: 0.08 },
+    { name: 'FLAME', weight: 0.11 },
     { name: 'SPRINKLE', weight: 0.08 },
 ];
 
@@ -77,7 +77,7 @@ function rimPoint() {
 function candlePoint() {
     const index = Math.floor(Math.random() * CANDLE_COUNT);
     const angle = (index / CANDLE_COUNT) * Math.PI * 2 + 0.4;
-    const r = CANDLE_RING + rand(-0.03, 0.03);
+    const r = CANDLE_RING + rand(-0.02, 0.02);
     return {
         x: Math.cos(angle) * r,
         y: rand(CANDLE_Y0, CANDLE_TOP),
@@ -85,14 +85,20 @@ function candlePoint() {
     };
 }
 
+/** 蜡烛顶端的小火苗：越往上越散，像被风吹了一下。 */
+export function flameTip(index) {
+    const angle = (index / CANDLE_COUNT) * Math.PI * 2 + 0.4;
+    return { x: Math.cos(angle) * CANDLE_RING, z: Math.sin(angle) * CANDLE_RING };
+}
+
 function flamePoint() {
     const index = Math.floor(Math.random() * CANDLE_COUNT);
     const angle = (index / CANDLE_COUNT) * Math.PI * 2 + 0.4;
     const reach = Math.random() ** 1.6;
     return {
-        x: Math.cos(angle) * CANDLE_RING + rand(-0.05, 0.05),
+        x: Math.cos(angle) * CANDLE_RING + rand(-0.09, 0.09),
         y: CANDLE_TOP + reach * (FLAME_TOP - CANDLE_TOP),
-        z: Math.sin(angle) * CANDLE_RING + rand(-0.05, 0.05),
+        z: Math.sin(angle) * CANDLE_RING + rand(-0.09, 0.09),
     };
 }
 
