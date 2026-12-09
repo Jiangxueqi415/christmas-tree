@@ -38,7 +38,8 @@ export function initBackgroundMusic() {
     const start = () => {
         if (!wanted || playing) return;
         // 整首放完后再点，要从头开始，而不是卡在结尾
-        if (audio.ended || (audio.duration && audio.currentTime > audio.duration - 0.2)) audio.currentTime = 0;
+        // 单曲循环由 <audio loop> 负责；这里只在用户手动拖到结尾时兜底回到开头
+        if (audio.ended) audio.currentTime = 0;
         audio.volume = 0;
         const promise = audio.play();
         const ok = () => {
@@ -56,14 +57,6 @@ export function initBackgroundMusic() {
             if (!playing) audio.pause();
         }, 420);
     };
-
-    // 整首放完：标记为关，按钮变成 Music Off，点一下可以重头再放
-    audio.addEventListener('ended', () => {
-        playing = false;
-        wanted = false;
-        localStorage.setItem(STORAGE_KEY, 'off');
-        syncButton();
-    });
 
     button?.addEventListener('click', () => {
         wanted = !wanted;

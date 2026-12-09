@@ -7,10 +7,12 @@
  */
 import * as THREE from 'three';
 import { CONFIG, STATE } from './config.js';
+import { burst } from './fireworks.js';
 import { mainGroup, camera, clock } from './scene.js';
 import { Particle, particleSystem, registerInstancedMesh } from './particle.js';
 import { createCaneTexture } from './utils.js';
 import { cakeRadiusAt } from './cake.js';
+import { CANDLE_GLYPHS } from './candle-shapes.js';
 
 let star = null;
 
@@ -113,23 +115,41 @@ function makeInstancedMesh(geometry, material, count) {
  * 就会看到它的侧面，变成一块没有形状的金片。做成 billboard 之后，
  * 无论树怎么转、用户怎么拖动视角，星星都保持完整的五角形。
  */
-export function updateStar() {
+let orbitAngle = 0;
+let orbitBlend = 0;
+
+/**
+ * 星星：树顶慢慢呼吸；变成蛋糕时飞到外圈绕着蛋糕转。
+ * orbitBlend 是 0→1 的过渡，避免形态切换瞬间星星瞬移。
+ */
+export function updateStar(dt = 0.016) {
     if (!star) return;
 
-    // 蛋糕形态时星星降到蜡烛正上方，像插在蛋糕上的星形烟花；
-    // 回到树形再慢慢升回树顶
     const cakeMode = STATE.mode === 'CAKE';
-    const targetY = cakeMode ? 5.4 : CONFIG.particles.treeHeight / 2 + 1.2;
-    star.position.y += (targetY - star.position.y) * 0.06;
-    if (starHalo) starHalo.position.y += (targetY - starHalo.position.y) * 0.06;
+    const treeTopY = CONFIG.particles.treeHeight / 2 + 1.2;
 
+    orbitBlend += ((cakeMode ? 1 : 0) - orbitBlend) * Math.min(1, dt * 1.8);
+    if (cakeMode) orbitAngle += dt * 1.05;
+
+    const ringRadius = 14.6;
+    const orbitX = Math.cos(orbitAngle) * ringRadius;
+    const orbitZ = Math.sin(orbitAngle) * ringRadius;
+    const orbitY = 3.6 + Math.sin(orbitAngle * 1.7) * 1.1;
+
+    star.position.set(
+        orbitX * orbitBlend,
+        treeTopY + (orbitY - treeTopY) * orbitBlend,
+        orbitZ * orbitBlend,
+    );
+
+    // 星星是 Sprite 之外的挤出几何体，必须自己转向镜头
     star.lookAt(camera.position);
 
-    // 轻微的明暗呼吸，让树顶不至于死板
     const pulse = Math.sin(clock.elapsedTime * 1.6);
     star.material.emissiveIntensity = 1.15 + 0.45 * pulse;
 
     if (starHalo) {
+        starHalo.position.copy(star.position);
         starHalo.scale.setScalar(6.4 + 0.7 * pulse);
         starHalo.material.opacity = 0.46 + 0.12 * pulse;
     }
@@ -143,6 +163,9 @@ let garlandSets = [];
 let cakeDigit = null;
 let cakeDigitFade = 0;
 const _digitQuat = new THREE.Quaternion();
+const _digitEuler = new THREE.Euler();
+const _digitWorld = new THREE.Vector3();
+const _camWorld = new THREE.Vector3();
 const _groupQuat = new THREE.Quaternion();
 let starHalo = null;
 let groundGlow = null;
@@ -274,31 +297,148 @@ function createGarlands() {
     }));
 }
 
+const CANDLE_HEIGHT = 4.4;
+const CANDLE_DEPTH = 0.62;
+const CANDLE_BASE_Y = -1.5;       // 坐在蛋糕最高一层的顶面
+const CANDLE_GAP = 0.62;
+
+let flameTexture = null;
+
+/** 火焰贴图：中心白、外圈橙，靠加色混合和 Bloom 发亮。 */
+function createFlameTexture() {
+    if (flameTexture) return flameTexture;
+
+    const size = 128;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+
+    // 竖向拉长的水滴：用两段渐变叠出「亮芯 + 暖边」
+    const grad = ctx.createRadialGradient(size / 2, size * 0.58, 2, size / 2, size * 0.58, size * 0.46);
+    grad.addColorStop(0, 'rgba(255,255,255,1)');
+    grad.addColorStop(0.28, 'rgba(255,236,170,0.95)');
+    grad.addColorStop(0.62, 'rgba(255,150,40,0.55)');
+    grad.addColorStop(1, 'rgba(255,90,0,0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, size, size);
+
+    flameTexture = new THREE.CanvasTexture(canvas);
+    flameTexture.colorSpace = THREE.SRGBColorSpace;
+    return flameTexture;
+}
+
 /**
- * 蛋糕上的「19」数字牌。
- * 用粒子拼字会糊成一团（粒子直径 0.8 世界单位，整座蛋糕才 10 单位高），
- * 所以改成一张发光贴图贴在平面上，始终正对镜头，靠 Bloom 出光晕。
+ * 蛋糕顶上的「19」——两个字都是挤出的实体，像两根数字蜡烛。
+ * 用字体轮廓挤出，所以有厚度、侧面和倒角，转动时能看出体积；
+ * 每个字头顶插一朵火焰。
  */
 function createCakeDigit() {
-    const texture = new THREE.TextureLoader().load('./assets/candle19.png');
-    texture.colorSpace = THREE.SRGBColorSpace;
-    texture.anisotropy = 4;
+    const group = new THREE.Group();
 
-    const material = new THREE.MeshBasicMaterial({
-        map: texture,
+    const waxMaterial = new THREE.MeshStandardMaterial({
+        color: 0xfff0d8,
+        roughness: 0.62,
+        metalness: 0.02,
+        emissive: 0x6a3d12,
         transparent: true,
-        depthWrite: false,
-        // 装饰物的彩带会从数字牌前面掠过，留一条暗线；数字牌当糖牌处理，永远画在最上层
-        depthTest: false,
-        // 颜色 >1 才是 HDR，Bloom 只吃超过阈值的部分，数字才会自己发光
-        color: new THREE.Color(1.55, 1.4, 1.05),
+        opacity: 1,
     });
 
-    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(7.4, 4.8), material);
-    mesh.position.set(0, 0.95, 0);
-    mesh.renderOrder = 8;
-    mainGroup.add(mesh);
-    cakeDigit = mesh;
+    const shapes = [];
+    let totalWidth = 0;
+
+    for (const glyph of CANDLE_GLYPHS) {
+        for (const shape of glyph.shapes) {
+            const outer = shape.outer;
+            const ys = outer.map((p) => p[1]);
+            const xs = outer.map((p) => p[0]);
+            const height = Math.max(...ys) - Math.min(...ys);
+            if (height <= 0) continue;
+
+            const scale = CANDLE_HEIGHT / height;
+            const minX = Math.min(...xs);
+            const maxX = Math.max(...xs);
+            const bottom = Math.min(...ys);
+
+            const path = new THREE.Shape();
+            outer.forEach(([x, y], i) => {
+                const px = (x - minX) * scale;
+                const py = (y - bottom) * scale;
+                if (i === 0) path.moveTo(px, py);
+                else path.lineTo(px, py);
+            });
+            path.closePath();
+
+            for (const hole of shape.holes) {
+                const holePath = new THREE.Path();
+                hole.forEach(([x, y], i) => {
+                    const px = (x - minX) * scale;
+                    const py = (y - bottom) * scale;
+                    if (i === 0) holePath.moveTo(px, py);
+                    else holePath.lineTo(px, py);
+                });
+                holePath.closePath();
+                path.holes.push(holePath);
+            }
+
+            shapes.push({ path, width: (maxX - minX) * scale });
+            totalWidth += (maxX - minX) * scale;
+        }
+    }
+
+    totalWidth += CANDLE_GAP * Math.max(0, shapes.length - 1);
+
+    let cursorX = -totalWidth / 2;
+    for (const item of shapes) {
+        const geometry = new THREE.ExtrudeGeometry(item.path, {
+            depth: CANDLE_DEPTH,
+            bevelEnabled: true,
+            bevelThickness: 0.07,
+            bevelSize: 0.07,
+            bevelSegments: 2,
+            curveSegments: 4,
+        });
+        geometry.translate(-item.width / 2, 0, -CANDLE_DEPTH / 2); // 让几何以字宽中心为原点，火焰才对得准
+
+        const mesh = new THREE.Mesh(geometry, waxMaterial.clone());
+        mesh.position.set(cursorX + item.width / 2, CANDLE_BASE_Y, 0);
+        group.add(mesh);
+
+        // 火焰落在每个字顶的正中
+        const flame = new THREE.Sprite(new THREE.SpriteMaterial({
+            map: createFlameTexture(),
+            color: new THREE.Color(1.45, 0.95, 0.42), // 略高于 1，Bloom 会烧出柔光但不会糊成一块
+            transparent: true,
+            depthWrite: false,
+            depthTest: false, // 火焰要压在自己的蜡体前面，否则被烛身的正面挡住
+            blending: THREE.AdditiveBlending,
+        }));
+        flame.renderOrder = 9;
+        flame.position.set(cursorX + item.width / 2, CANDLE_BASE_Y + CANDLE_HEIGHT + 0.22, CANDLE_DEPTH / 2 + 0.12);
+        flame.scale.set(0.9, 1.35, 1);
+        flame.userData.phase = Math.random() * Math.PI * 2;
+        flame.userData.baseScale = { x: 0.9, y: 1.35 };
+        group.add(flame);
+
+        cursorX += item.width + CANDLE_GAP;
+    }
+
+    group.visible = false;
+    mainGroup.add(group);
+    cakeDigit = group;
+}
+
+function updateCakeFlames(elapsed) {
+    if (!cakeDigit) return;
+    for (const child of cakeDigit.children) {
+        if (!child.isSprite) continue;
+        const flicker = 0.86 + 0.18 * Math.sin(elapsed * 11 + child.userData.phase)
+                              + 0.07 * Math.sin(elapsed * 23.7 + child.userData.phase * 1.7);
+        const base = child.userData.baseScale || { x: 0.9, y: 1.35 };
+        child.scale.set(base.x * flicker, base.y * (0.92 + 0.16 * flicker), 1);
+        child.position.x += Math.sin(elapsed * 7 + child.userData.phase) * 0.0015;
+    }
 }
 
 /** 每帧更新彩灯亮度；写入 HDR 颜色让 Bloom 把亮的那几颗烧出光晕。 */
@@ -320,13 +460,24 @@ export function updateGarlands(elapsed, dt = 0.016) {
     if (cakeDigit) {
         const target = STATE.mode === 'CAKE' ? 1 : 0;
         cakeDigitFade += (target - cakeDigitFade) * Math.min(1, dt * 3.4);
-        cakeDigit.material.opacity = cakeDigitFade;
         cakeDigit.visible = cakeDigitFade > 0.02;
         if (cakeDigit.visible) {
-            // 相机在世界里转，牌子挂在会自转的 mainGroup 下 —— 先抵消父级旋转再对齐相机
+            cakeDigit.traverse((child) => {
+                if (child.material) child.material.opacity = cakeDigitFade;
+            });
+
+            // 只绕 Y 轴朝向相机：既保住 3D 厚度，又不会转到侧面变成一条线
             mainGroup.getWorldQuaternion(_groupQuat);
-            _digitQuat.copy(_groupQuat).invert().multiply(camera.quaternion);
-            cakeDigit.quaternion.copy(_digitQuat);
+            _digitEuler.setFromQuaternion(_groupQuat, 'YXZ');
+            cakeDigit.getWorldPosition(_digitWorld);
+            camera.getWorldPosition(_camWorld);
+            const worldYaw = Math.atan2(_camWorld.x - _digitWorld.x, _camWorld.z - _digitWorld.z);
+            const targetYaw = worldYaw - _digitEuler.y;
+            let delta = targetYaw - cakeDigit.rotation.y;
+            delta = Math.atan2(Math.sin(delta), Math.cos(delta)); // 走最短一边
+            cakeDigit.rotation.y += delta * Math.min(1, dt * 4.5);
+
+            updateCakeFlames(elapsed);
         }
     }
 
@@ -432,5 +583,34 @@ export function createDust() {
         const holder = new THREE.Object3D();
         holder.scale.setScalar(0.5 + Math.random());
         particleSystem.push(new Particle(holder, 'DUST', true, { mesh: instanced, index: i }));
+    }
+}
+
+const _burstOrigin = new THREE.Vector3();
+let celebratePrevMode = 'TREE';
+let celebrateTimer = 0;
+
+/**
+ * 蛋糕形态的庆祝：刚变形时炸一朵大的，之后星星每绕一段就放一朵小的。
+ * 星星在 CAKE 时会沿外圈环绕（见 updateStar），所以小烟花会跟着星星走。
+ */
+export function updateCelebration(dt) {
+    if (STATE.mode !== celebratePrevMode) {
+        if (STATE.mode === 'CAKE') {
+            burst(new THREE.Vector3(0, 2.2, 0), 210, 15);
+            celebrateTimer = 0.55;
+        }
+        celebratePrevMode = STATE.mode;
+    }
+
+    if (STATE.mode !== 'CAKE') return;
+
+    celebrateTimer -= dt;
+    if (celebrateTimer <= 0) {
+        celebrateTimer = 1.15;
+        if (star) {
+            _burstOrigin.copy(star.position);
+            burst(_burstOrigin, 46, 9.5);
+        }
     }
 }

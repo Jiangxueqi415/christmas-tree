@@ -3,7 +3,7 @@
  */
 import { CONFIG, STATE, applyQuality } from './config.js';
 import { initScene, composer, controls, mainGroup, clock } from './scene.js';
-import { createTree, createDust, updateStar, updateGarlands } from './tree.js';
+import { createTree, createDust, updateStar, updateGarlands, updateCelebration } from './tree.js';
 import { createSnow, updateSnow } from './snow.js';
 import { initPhotos, loadInitialPhotos, handleImageUpload, loadPlaceholderPhotos, photoCount } from './photos.js';
 import { readSecureManifest, showUnlockGate } from './secure.js';
@@ -12,6 +12,7 @@ import { initGestures } from './gestures.js';
 import { initUI, hideLoader, setStatus } from './ui.js';
 import { initDemo, isDemoMode, updateDemo } from './demo.js';
 import { initBackgroundMusic } from './audio.js';
+import { initFireworks, updateFireworks } from './fireworks.js';
 import { particleSystem } from './particle.js';
 
 function boot() {
@@ -28,6 +29,7 @@ function boot() {
     createTree();
     createDust();
     createSnow();
+    initFireworks();
     initPhotos();
     initUI();
     initBackgroundMusic();
@@ -124,6 +126,7 @@ function animate() {
 
     updateDemo(dt, pickRandomPhoto);
     updateRotation(dt);
+    updateCelebration(dt);
 
     // 必须在 updateParticles 之前刷新：FOCUS 模式要把世界坐标换算回 mainGroup
     // 的局部坐标，而 matrixWorld 默认要等到 render() 才更新 —— 那样用的就是上一帧
@@ -132,8 +135,9 @@ function animate() {
 
     updateParticles(dt, STATE.mode, STATE.focusTarget);
     updateSnow(dt);
-    updateStar();
+    updateStar(dt);
     updateGarlands(clock.elapsedTime, dt);
+    updateFireworks(dt);
 
     controls.update();
     composer.render();
