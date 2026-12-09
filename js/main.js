@@ -49,6 +49,14 @@ function boot() {
             STATE.focusTarget = null;
         },
         getMode: () => STATE.mode,
+        // 调试用：直接聚焦第 N 张照片，验证照片是否真的停在画面正中
+        focusPhoto: (index = 0) => {
+            const photos = particleSystem.filter((p) => p.type === 'PHOTO');
+            if (!photos.length) return false;
+            STATE.focusTarget = photos[Math.abs(index) % photos.length].mesh;
+            STATE.mode = 'FOCUS';
+            return true;
+        },
     };
 
     if (isDemoMode()) return;

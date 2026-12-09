@@ -6,6 +6,8 @@
  * 和树形/星云用的是同一套机制，所以切换是连续的，不会闪。
  */
 
+import { CANDLE19 } from './candle19.js';
+
 const PLATE_Y = -12;
 const PLATE_R = 9.7;
 
@@ -16,11 +18,10 @@ const TIERS = [
     { r: 3.3, y0: -4.1, y1: -1.5 },
 ];
 
-const CANDLE_COUNT = 5;
-const CANDLE_RING = 1.9;
-const CANDLE_Y0 = -1.5;
-const CANDLE_TOP = 2.1;
-const FLAME_TOP = 3.7;
+/** 数字蜡烛「19」立在三层顶面上，底边贴在 y = DIGIT_BASE_Y。 */
+const DIGIT_BASE_Y = -1.15;
+const DIGIT_DEPTH = 0.35;
+const DIGIT_FRONT = 1.05; // 往前推一点，站在蛋糕顶层装饰物前面才不会糊成一片
 
 const rand = (a, b) => a + Math.random() * (b - a);
 
@@ -31,12 +32,10 @@ const rand = (a, b) => a + Math.random() * (b - a);
 const ZONES = [
     { name: 'PLATE', weight: 0.04 },
     { name: 'TIER1', weight: 0.23 },
-    { name: 'TIER2', weight: 0.19 },
-    { name: 'TIER3', weight: 0.14 },
-    { name: 'RIM', weight: 0.22 },
-    { name: 'CANDLE', weight: 0.08 },
-    { name: 'FLAME', weight: 0.11 },
-    { name: 'SPRINKLE', weight: 0.08 },
+    { name: 'TIER2', weight: 0.17 },
+    { name: 'TIER3', weight: 0.16 },
+    { name: 'RIM', weight: 0.20 },
+    { name: 'SPRINKLE', weight: 0.04 },
 ];
 
 function pickZone() {
@@ -74,35 +73,21 @@ function rimPoint() {
     };
 }
 
-function candlePoint() {
-    const index = Math.floor(Math.random() * CANDLE_COUNT);
-    const angle = (index / CANDLE_COUNT) * Math.PI * 2 + 0.4;
-    const r = CANDLE_RING + rand(-0.02, 0.02);
+/**
+ * 数字蜡烛上的一个点：从 "19" 的字形里均匀采样。
+ * 只有一点 z 方向厚度，所以正面看是字、侧面看是一片 —— 和真蜡烛一样薄。
+ */
+function digitPoint() {
+    const [x, y] = CANDLE19[(Math.random() * CANDLE19.length) | 0];
+    // digit 标记让 particle.js 知道这个点要跟着镜头转，否则蛋糕一转数字就成了纸片
     return {
-        x: Math.cos(angle) * r,
-        y: rand(CANDLE_Y0, CANDLE_TOP),
-        z: Math.sin(angle) * r,
+        x: x + rand(-0.035, 0.035),
+        y: DIGIT_BASE_Y + y + rand(-0.035, 0.035),
+        z: DIGIT_FRONT + rand(-DIGIT_DEPTH / 2, DIGIT_DEPTH / 2),
+        digit: true,
     };
 }
 
-/** 蜡烛顶端的小火苗：越往上越散，像被风吹了一下。 */
-export function flameTip(index) {
-    const angle = (index / CANDLE_COUNT) * Math.PI * 2 + 0.4;
-    return { x: Math.cos(angle) * CANDLE_RING, z: Math.sin(angle) * CANDLE_RING };
-}
-
-function flamePoint() {
-    const index = Math.floor(Math.random() * CANDLE_COUNT);
-    const angle = (index / CANDLE_COUNT) * Math.PI * 2 + 0.4;
-    const reach = Math.random() ** 1.6;
-    return {
-        x: Math.cos(angle) * CANDLE_RING + rand(-0.09, 0.09),
-        y: CANDLE_TOP + reach * (FLAME_TOP - CANDLE_TOP),
-        z: Math.sin(angle) * CANDLE_RING + rand(-0.09, 0.09),
-    };
-}
-
-/** 撒在台面上的糖粒：随机贴在外壁或顶面上，位置更松散一点。 */
 function sprinklePoint() {
     const tier = TIERS[Math.floor(Math.random() * TIERS.length)];
     const index = TIERS.indexOf(tier);
@@ -131,10 +116,6 @@ export function randomCakePoint() {
             return Math.random() < 0.80 ? onSide(TIERS[2]) : onTop(TIERS[2], 0);
         case 'RIM':
             return rimPoint();
-        case 'CANDLE':
-            return candlePoint();
-        case 'FLAME':
-            return flamePoint();
         default:
             return sprinklePoint();
     }
@@ -153,3 +134,17 @@ export function cakePhotoAnchor(index, total) {
     const y = -6.2 + ((index % 2 === 0) ? 0.9 : -0.6);
     return { x: Math.cos(angle) * radius, y, z: Math.sin(angle) * radius };
 }
+
+/**
+ * 蛋糕在某个高度上的外半径 —— 彩带要贴着这里绕。
+ * 没有糕体，所以半径比 tier 略大一圈，让彩带浮在装饰物外侧。
+ */
+export function cakeRadiusAt(y) {
+    if (y <= TIERS[0].y0) return PLATE_R + 0.2;
+    if (y <= TIERS[1].y0) return TIERS[0].r + 0.3;
+    if (y <= TIERS[2].y0) return TIERS[1].r + 0.3;
+    return TIERS[2].r + 0.3;
+}
+
+/** 数字蜡烛的高度（供星星、彩带避让）。 */
+export const DIGIT_TOP = DIGIT_BASE_Y + 4.7;

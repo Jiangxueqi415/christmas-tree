@@ -18,8 +18,18 @@ const _tmpTarget = new THREE.Vector3();
 const _tmpWorld = new THREE.Vector3();
 const _invMatrix = new THREE.Matrix4();
 
-/** FOCUS 模式下被选中照片飞到的位置（世界坐标）。 */
-const FOCUS_WORLD_POS = new THREE.Vector3(0, 2, 35);
+/**
+ * FOCUS 模式下被选中照片停在镜头正前方多远。
+ * 以前是写死的世界坐标 (0, 2, 35) —— 只有相机在默认位置时才成立，
+ * 用户拖一下视角，照片就跑到屏幕边角去了。现在每帧按相机朝向现算。
+ */
+const FOCUS_DISTANCE = 17;
+const _focusWorld = new THREE.Vector3();
+const _camDir = new THREE.Vector3();
+const _camLocal = new THREE.Vector3();
+
+/** 蛋糕形态下「19」要正对镜头时的偏航角，每帧算一次。 */
+let cakeYaw = 0;
 
 export const particleSystem = [];
 
@@ -75,6 +85,12 @@ export class Particle {
         const cake = randomCakePoint();
         this.posCake.set(cake.x, cake.y, cake.z);
 
+        if (cake.digit) {
+            // 数字蜡烛的点要单独存一份原始坐标，每帧按镜头偏航旋转
+            this.isDigit = true;
+            this.digitPoint = { x: cake.x, y: cake.y, z: cake.z };
+        }
+
         const h = CONFIG.particles.treeHeight;
         let t = Math.pow(Math.random(), 0.8);
         const y = t * h - h / 2;
@@ -98,18 +114,28 @@ export class Particle {
         );
     }
 
-    update(dt, mode, focusTargetMesh) {
+    update(dt, mode, focusTargetMesh, focusWorld, yaw = 0) {
         const isFocused = mode === 'FOCUS' && this.mesh === focusTargetMesh;
 
         let target;
         if (isFocused) {
             // 把世界坐标换算回 mainGroup 的局部坐标，这样树怎么转照片都停在镜头前
             _invMatrix.copy(mainGroup.matrixWorld).invert();
-            target = _tmpTarget.copy(FOCUS_WORLD_POS).applyMatrix4(_invMatrix);
+            target = _tmpTarget
+                .copy(focusWorld ?? _focusWorld)
+                .applyMatrix4(_invMatrix);
         } else if (mode === 'SCATTER' || mode === 'FOCUS') {
             target = this.posScatter;
         } else if (mode === 'CAKE') {
-            target = this.posCake;
+            if (this.isDigit) {
+                // 只绕 Y 轴转，数字永远正对镜头；否则蛋糕自转时数字会变成一条竖线
+                const c = Math.cos(yaw);
+                const s = Math.sin(yaw);
+                const { x, y, z } = this.digitPoint;
+                target = _tmpTarget.set(x * c + z * s, y, -x * s + z * c);
+            } else {
+                target = this.posCake;
+            }
         } else {
             target = this.posTree;
         }
@@ -164,14 +190,26 @@ export class Particle {
         // 蛋糕上挤满了装饰物，照片放大一点才看得清
         if (mode === 'CAKE' && this.type === 'PHOTO') return this.baseScale * 1.3;
         // 没有实体糕体时，靠把装饰物放大一点来填满轮廓，不然三层蛋糕会显得稀疏
-        if (mode === 'CAKE' && !this.isDust) return this.baseScale * 1.7;
-        if (mode === 'FOCUS') return isFocused ? 4.5 : this.baseScale * 0.8;
+        if (mode === 'CAKE' && !this.isDust) return this.baseScale * (this.isDigit ? 1.95 : 1.7);
+        if (mode === 'FOCUS') return isFocused ? 3.6 : this.baseScale * 0.8;
         return this.baseScale;
     }
 }
 
 /** 每帧更新全部粒子，最后统一提交实例矩阵。 */
 export function updateParticles(dt, mode, focusTarget) {
-    for (const p of particleSystem) p.update(dt, mode, focusTarget);
+    // 聚焦位置跟着相机走：无论从哪个角度捏合，照片都落在画面正中
+    if (mode === 'FOCUS') {
+        camera.getWorldDirection(_camDir);
+        _focusWorld.copy(camera.position).addScaledVector(_camDir, FOCUS_DISTANCE);
+    }
+
+    if (mode === 'CAKE') {
+        _invMatrix.copy(mainGroup.matrixWorld).invert();
+        _camLocal.copy(camera.position).applyMatrix4(_invMatrix);
+        cakeYaw = Math.atan2(_camLocal.x, _camLocal.z);
+    }
+
+    for (const p of particleSystem) p.update(dt, mode, focusTarget, _focusWorld, cakeYaw);
     for (const m of instancedMeshes) m.instanceMatrix.needsUpdate = true;
 }
