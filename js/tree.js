@@ -297,12 +297,42 @@ function createGarlands() {
     }));
 }
 
-const CANDLE_HEIGHT = 4.4;
-const CANDLE_DEPTH = 0.62;
+const CANDLE_HEIGHT = 3.4;
+const CANDLE_DEPTH = 0.5;
 const CANDLE_BASE_Y = -1.5;       // 坐在蛋糕最高一层的顶面
 const CANDLE_GAP = 0.62;
 
 let flameTexture = null;
+
+
+/** 蜡烛的红白斜条纹：贴图用世界坐标当 UV，斜纹在正面铺开后像绕圈的糖霜。 */
+let stripeTexture = null;
+function createStripeTexture() {
+    if (stripeTexture) return stripeTexture;
+
+    const size = 128;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#fdf2e2';
+    ctx.fillRect(0, 0, size, size);
+    ctx.strokeStyle = '#d13b34';
+    ctx.lineWidth = size / 6;
+    for (let offset = -size; offset < size * 2; offset += size / 3) {
+        ctx.beginPath();
+        ctx.moveTo(offset, -size * 0.2);
+        ctx.lineTo(offset + size * 1.4, size * 1.2);
+        ctx.stroke();
+    }
+
+    stripeTexture = new THREE.CanvasTexture(canvas);
+    stripeTexture.colorSpace = THREE.SRGBColorSpace;
+    stripeTexture.wrapS = THREE.RepeatWrapping;
+    stripeTexture.wrapT = THREE.RepeatWrapping;
+    stripeTexture.repeat.set(0.55, 0.55);
+    return stripeTexture;
+}
 
 /** 火焰贴图：中心白、外圈橙，靠加色混合和 Bloom 发亮。 */
 function createFlameTexture() {
@@ -350,14 +380,15 @@ function createCakeDigit() {
     // 把归一化轮廓（0..1，y 向上）铺成一行，整体宽度 CANDLE_WIDTH
     const GAP = 0.22;
     const totalAspect = CANDLE_GLYPHS.reduce((sum, g) => sum + g.aspect, 0) + GAP * (CANDLE_GLYPHS.length - 1);
-    const scale = 7.4 / totalAspect;
+    const scale = 5.6 / totalAspect;
 
     const waxMaterial = new THREE.MeshStandardMaterial({
-        color: 0xf6e3c8,
-        roughness: 0.85,
+        color: 0xffffff,
+        map: createStripeTexture(),
+        roughness: 0.72,
         metalness: 0.0,
-        emissive: 0x3a2210,
-        emissiveIntensity: 0.5,
+        emissive: 0x2a1508,
+        emissiveIntensity: 0.35,
         side: THREE.DoubleSide,
         transparent: true,
         opacity: 1,
@@ -406,10 +437,10 @@ function createCakeDigit() {
             depthWrite: false,
             depthTest: false,
         }));
-        flame.scale.set(1.15, 1.75, 1);
+        flame.scale.set(0.85, 1.3, 1);
         flame.position.set(cx, CANDLE_BASE_Y + CANDLE_HEIGHT + 0.1, CANDLE_DEPTH / 2 + 0.1);
         flame.renderOrder = 9;
-        flame.userData.baseScale = { x: 1.15, y: 1.75 };
+        flame.userData.baseScale = { x: 0.85, y: 1.3 };
         flame.userData.phase = cx * 7;
         group.add(flame);
         flames.push(flame);
@@ -424,15 +455,39 @@ function createCakeDigit() {
 }
 
 
-function updateCakeFlames(elapsed) {
+const _flameWorld = new THREE.Vector3();
+let flameSparkAcc = 0;
+let flameSparkTick = 0;
+
+function updateCakeFlames(elapsed, dt = 0.016) {
     if (!cakeDigit) return;
+
+    // 仙女棒：每 1/50 秒朝上撒一小撮火星，两个火苗轮流来
+    flameSparkAcc += dt;
+    const step = 1 / 50;
+    let emit = 0;
+    while (flameSparkAcc >= step) {
+        flameSparkAcc -= step;
+        emit++;
+        flameSparkTick++;
+    }
+
+    let index = 0;
     for (const child of cakeDigit.children) {
         if (!child.isSprite) continue;
         const flicker = 0.86 + 0.18 * Math.sin(elapsed * 11 + child.userData.phase)
                               + 0.07 * Math.sin(elapsed * 23.7 + child.userData.phase * 1.7);
-        const base = child.userData.baseScale || { x: 0.9, y: 1.35 };
+        const base = child.userData.baseScale || { x: 0.85, y: 1.3 };
         child.scale.set(base.x * flicker, base.y * (0.92 + 0.16 * flicker), 1);
         child.position.x += Math.sin(elapsed * 7 + child.userData.phase) * 0.0015;
+
+        // 两个火苗轮流撒火星：每隔一次发射轮到另一根，视觉上两根都在冒
+        for (let n = 0; n < emit; n++) {
+            if ((flameSparkTick + index + n) % 2 !== 0) continue;
+            child.getWorldPosition(_flameWorld);
+            trail(_flameWorld, 1, 0.55);
+        }
+        index++;
     }
 }
 
@@ -472,7 +527,7 @@ export function updateGarlands(elapsed, dt = 0.016) {
             delta = Math.atan2(Math.sin(delta), Math.cos(delta)); // 走最短一边
             cakeDigit.rotation.y += delta * Math.min(1, dt * 4.5);
 
-            updateCakeFlames(elapsed);
+            updateCakeFlames(elapsed, dt);
         }
     }
 
