@@ -152,12 +152,13 @@ h1 {
 }
 
 .hint-text {
-    color: rgba(212, 175, 55, 0.5);
-    font-size: 9px;
-    letter-spacing: 1px;
-    text-transform: uppercase;
+    color: rgba(212, 175, 55, 0.58);
+    font-size: 11px;
+    letter-spacing: 0.4px;
     text-align: right;
-    line-height: 1.6;
+    line-height: 1.75;
+    max-width: 620px;
+    text-shadow: 0 0 12px rgba(0, 0, 0, 0.75);
 }
 
 input[type='file'] {
@@ -292,7 +293,13 @@ input[type='file'] {
         letter-spacing: 1px;
     }
 
-    .hint-text { text-align: center; }
+    .hint-text {
+        text-align: center;
+        font-size: 10px;
+        letter-spacing: 0;
+        max-width: 94vw;
+        line-height: 1.6;
+    }
 
     #webcam-wrapper {
         width: 112px;

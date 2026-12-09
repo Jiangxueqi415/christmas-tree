@@ -159,6 +159,11 @@ function onKeyDown(e) {
             STATE.mode = 'SCATTER';
             STATE.focusTarget = null;
             break;
+        case 'c':
+            // 没有摄像头时也能直接看生日蛋糕
+            STATE.mode = 'CAKE';
+            STATE.focusTarget = null;
+            break;
     }
 }
 
