@@ -30,13 +30,13 @@ const rand = (a, b) => a + Math.random() * (b - a);
  */
 const ZONES = [
     { name: 'PLATE', weight: 0.04 },
-    { name: 'TIER1', weight: 0.26 },
+    { name: 'TIER1', weight: 0.23 },
     { name: 'TIER2', weight: 0.19 },
-    { name: 'TIER3', weight: 0.15 },
-    { name: 'RIM', weight: 0.12 },
-    { name: 'CANDLE', weight: 0.02 },
-    { name: 'FLAME', weight: 0.09 },
-    { name: 'SPRINKLE', weight: 0.07 },
+    { name: 'TIER3', weight: 0.14 },
+    { name: 'RIM', weight: 0.22 },
+    { name: 'CANDLE', weight: 0.03 },
+    { name: 'FLAME', weight: 0.10 },
+    { name: 'SPRINKLE', weight: 0.08 },
 ];
 
 function pickZone() {
@@ -66,10 +66,10 @@ function onTop(tier, innerR) {
 function rimPoint() {
     const tier = TIERS[Math.floor(Math.random() * TIERS.length)];
     const angle = Math.random() * Math.PI * 2;
-    const r = tier.r * 1.03;
+    const r = tier.r * 1.02;
     return {
         x: Math.cos(angle) * r,
-        y: tier.y1 + rand(-0.06, 0.1),
+        y: tier.y1 + rand(-0.02, 0.05),
         z: Math.sin(angle) * r,
     };
 }
@@ -107,12 +107,16 @@ function sprinklePoint() {
 /** 生日蛋糕上的随机一点。 */
 export function randomCakePoint() {
     switch (pickZone()) {
-        case 'PLATE':
+        case 'PLATE': {
+            // 只铺最外沿一圈：没有糕体时，这圈底边是「蛋糕托」的唯一线索
+            const angle = Math.random() * Math.PI * 2;
+            const r = PLATE_R + rand(-0.35, 0.1);
             return {
-                x: Math.cos(Math.random() * Math.PI * 2) * Math.sqrt(Math.random()) * PLATE_R,
-                y: PLATE_Y + rand(-0.1, 0.05),
-                z: Math.sin(Math.random() * Math.PI * 2) * Math.sqrt(Math.random()) * PLATE_R,
+                x: Math.cos(angle) * r,
+                y: PLATE_Y + rand(-0.08, 0.06),
+                z: Math.sin(angle) * r,
             };
+        }
         case 'TIER1':
             return Math.random() < 0.72 ? onSide(TIERS[0]) : onTop(TIERS[0], TIERS[1].r + 0.2);
         case 'TIER2':
@@ -135,14 +139,11 @@ export function randomCakePoint() {
  * 像贴在蛋糕侧壁上的照片装饰，又不会互相挡住。
  */
 export function cakePhotoAnchor(index, total) {
-    const span = total > 1 ? index / (total - 1) : 0;
-    const angle = span * Math.PI * 1.75 + 0.5;
-    const y = -10.4 + span * 9.4;   // 从最底层的下沿一路摆到顶层
-
-    // 半径跟着所在那层的柱体走，照片才是「贴在蛋糕壁上」而不是悬空
-    const radius = y < TIERS[1].y0 ? TIERS[0].r + 0.75
-        : y < TIERS[2].y0 ? TIERS[1].r + 0.75
-        : TIERS[2].r + 0.75;
-
+    // 照片不贴在糕体上，而是绕着蛋糕外圈均匀悬停一圈 ——
+    // 像一圈漂浮的相框，从任何角度看都不会被蛋糕挡住
+    const count = Math.max(total, 1);
+    const angle = (index / count) * Math.PI * 2;
+    const radius = 11.6;
+    const y = -6.2 + ((index % 2 === 0) ? 0.9 : -0.6);
     return { x: Math.cos(angle) * radius, y, z: Math.sin(angle) * radius };
 }

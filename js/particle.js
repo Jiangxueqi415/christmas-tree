@@ -163,6 +163,8 @@ export class Particle {
         if (mode === 'SCATTER' && this.type === 'PHOTO') return this.baseScale * 2.5;
         // 蛋糕上挤满了装饰物，照片放大一点才看得清
         if (mode === 'CAKE' && this.type === 'PHOTO') return this.baseScale * 1.3;
+        // 没有实体糕体时，靠把装饰物放大一点来填满轮廓，不然三层蛋糕会显得稀疏
+        if (mode === 'CAKE' && !this.isDust) return this.baseScale * 1.7;
         if (mode === 'FOCUS') return isFocused ? 4.5 : this.baseScale * 0.8;
         return this.baseScale;
     }

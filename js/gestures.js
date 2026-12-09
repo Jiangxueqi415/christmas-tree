@@ -152,23 +152,35 @@ function predictWebcam() {
  * @param {number} handSize 手腕→中指指根的距离
  * @param {number} pinchRatio 拇指尖到食指尖的距离 / handSize
  */
-export function isFingerHeart(lm, handSize, pinchRatio) {
-    if (!lm || lm.length < 21) return false;
-    if (pinchRatio > 0.45) return false;
-
+export function heartMetrics(lm, handSize) {
     const dist = (a, b) => Math.hypot(lm[a].x - lm[b].x, lm[a].y - lm[b].y);
 
-    // 中指 / 无名指 / 小指蜷起：指尖比第二关节更靠近手腕
-    const curled = [12, 16, 20].every((tip) => dist(tip, 0) < dist(tip - 2, 0) * 0.99);
+    // 三根手指里蜷起了几根：蜷起时指尖比第二关节更靠近手腕
+    const curledCount = [12, 16, 20].filter((tip) => dist(tip, 0) < dist(tip - 2, 0)).length;
 
-    // 食指回勾：图像坐标 y 轴向下，指尖比第一关节更靠下
-    const indexFolded = lm[8].y > lm[6].y - 0.01;
+    return {
+        // 拇指尖到食指尖的距离（已按手的大小归一化）：贴在一起时接近 0
+        d48: dist(4, 8) / handSize,
+        curledCount,
+        // 食指尖离手腕有多远：握拳时指尖缩回掌心，比心时食指还支在外面
+        indexOut: dist(8, 0) / handSize,
+    };
+}
 
-    // 两颗指尖确实贴在一起，而不是悬在附近
-    const tipsClose = pinchRatio < 0.38;
+/**
+ * 单手「比心」（指心）：拇指尖和食指尖贴在一起，其余三指蜷起。
+ *
+ * 难点是它和「握拳」几乎重叠 —— 都是手指蜷起来。分开它们靠两点：
+ * 1. 比心时两颗指尖是真的贴住（d48 ≈ 0.05–0.2），握拳时拇指横压在指背上，通常 > 0.3；
+ * 2. 比心时食指虽然回勾，但指尖仍支在手掌外面（indexOut 大），握拳时指尖收进掌心。
+ */
+export function isFingerHeart(lm, handSize, pinchRatio) {
+    if (!lm || lm.length < 21) return false;
+    if (handSize <= 0.02) return false;
 
-    // 手势整体大小要合理，太小的手（离得远）直接忽略
-    return curled && indexFolded && tipsClose && handSize > 0.02;
+    const { curledCount, indexOut } = heartMetrics(lm, handSize);
+
+    return pinchRatio < 0.34 && curledCount >= 2 && indexOut > 0.6;
 }
 
 /**
@@ -226,8 +238,10 @@ export function processGestures(result) {
     }
     const heartHeld = heart && now - heartSince >= HEART_HOLD_MS;
 
+    const metrics = heartMetrics(lm, handSize);
     setDebug(
-        `size ${handSize.toFixed(3)} · ext ${extensionRatio.toFixed(2)} · pinch ${pinchRatio.toFixed(2)} · heart ${heart ? 'Y' : 'n'}`
+        `size ${handSize.toFixed(3)} · ext ${extensionRatio.toFixed(2)} · d48 ${metrics.d48.toFixed(2)} · ` +
+        `curl ${metrics.curledCount} · out ${metrics.indexOut.toFixed(2)} · heart ${heart ? 'Y' : 'n'}`
     );
 
     const g = CONFIG.gestures;

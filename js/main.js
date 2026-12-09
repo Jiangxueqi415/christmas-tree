@@ -3,7 +3,7 @@
  */
 import { CONFIG, STATE, applyQuality } from './config.js';
 import { initScene, composer, controls, mainGroup, clock } from './scene.js';
-import { createTree, createDust, updateStar, updateGarlands, updateCakeBody } from './tree.js';
+import { createTree, createDust, updateStar, updateGarlands } from './tree.js';
 import { createSnow, updateSnow } from './snow.js';
 import { initPhotos, loadInitialPhotos, handleImageUpload, loadPlaceholderPhotos, photoCount } from './photos.js';
 import { readSecureManifest, showUnlockGate } from './secure.js';
@@ -126,7 +126,6 @@ function animate() {
     updateSnow(dt);
     updateStar();
     updateGarlands(clock.elapsedTime, dt);
-    updateCakeBody(dt);
 
     controls.update();
     composer.render();
