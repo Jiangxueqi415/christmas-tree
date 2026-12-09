@@ -393,11 +393,10 @@ function createCakeDigit() {
     for (const item of shapes) {
         const geometry = new THREE.ExtrudeGeometry(item.path, {
             depth: CANDLE_DEPTH,
-            bevelEnabled: true,
-            bevelThickness: 0.07,
-            bevelSize: 0.07,
-            bevelSegments: 2,
-            curveSegments: 4,
+            // 字体轮廓又细又弯，倒角会自己和自己相交、三角化出破洞，
+            // 表现就是数字上出现一条黑线（从破洞露出背后的夜空）
+            bevelEnabled: false,
+            curveSegments: 8,
         });
         geometry.translate(-item.width / 2, 0, -CANDLE_DEPTH / 2); // 让几何以字宽中心为原点，火焰才对得准
 
