@@ -180,11 +180,13 @@ export function isFingerHeart(lm, handSize, pinchRatio, extensionRatio) {
 
     const { curledCount } = heartMetrics(lm, handSize);
 
-    // 实测（用户真手）：
+    // 实测（用户真手，两次采样）：
     //   握拳 → ext 0.93 · d48 0.09 · curl 3
-    //   比心 → ext 1.39 · d48 0.34 · curl 3
-    // 两者都是三指蜷起，唯一稳定分开的是 ext：握拳时五指全缩，比心时食指还支在外面。
-    return curledCount >= 2 && pinchRatio < 0.55 && extensionRatio > 1.25;
+    //   比心 → ext 1.39~2.69 · d48 0.34~1.08 · curl 3   ← d48 抖得很厉害，不能作为主判据
+    //   张开 → ext 1.83 · d48 0.96 · curl 0
+    // 结论：curl（中指/无名指/小指全蜷）先排除张开手，ext 再排除握拳。
+    // d48 只留一个宽松上限，防止「指人」那种伸食指的姿势被误判。
+    return curledCount >= 3 && extensionRatio > 1.45 && pinchRatio < 1.25;
 }
 
 /**
