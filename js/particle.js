@@ -2,7 +2,7 @@
  * 单个粒子的行为：在「树形」「散开」「聚焦」三种目标位置之间插值。
  */
 import * as THREE from 'three';
-import { CONFIG } from './config.js';
+import { CONFIG, STATE } from './config.js';
 import { camera, mainGroup, clock } from './scene.js';
 import { damp } from './utils.js';
 import { randomCakePoint } from './cake.js';
@@ -23,7 +23,9 @@ const _invMatrix = new THREE.Matrix4();
  * 以前是写死的世界坐标 (0, 2, 35) —— 只有相机在默认位置时才成立，
  * 用户拖一下视角，照片就跑到屏幕边角去了。现在每帧按相机朝向现算。
  */
+// 锁定时看照片：照片退远一点、缩小一点，锁定的蛋糕/树才不会被照片完全挡住
 const FOCUS_DISTANCE = 17;
+const FOCUS_DISTANCE_LOCKED = 30;
 const _focusWorld = new THREE.Vector3();
 const _camDir = new THREE.Vector3();
 const _camLocal = new THREE.Vector3();
@@ -117,6 +119,10 @@ export class Particle {
     update(dt, mode, focusTargetMesh, focusWorld, yaw = 0) {
         const isFocused = mode === 'FOCUS' && this.mesh === focusTargetMesh;
 
+        // 锁定形态时捏合看照片：场景必须留在锁定的形状里（蛋糕还是蛋糕、树还是树），
+        // 只有被捏中的那张照片飞到镜头前。没锁定时保持老行为 —— 散成星云。
+        const shapeMode = STATE.locked && mode === 'FOCUS' ? STATE.lockedMode || 'TREE' : mode;
+
         let target;
         if (isFocused) {
             // 把世界坐标换算回 mainGroup 的局部坐标，这样树怎么转照片都停在镜头前
@@ -124,9 +130,9 @@ export class Particle {
             target = _tmpTarget
                 .copy(focusWorld ?? _focusWorld)
                 .applyMatrix4(_invMatrix);
-        } else if (mode === 'SCATTER' || mode === 'FOCUS') {
+        } else if (shapeMode === 'SCATTER') {
             target = this.posScatter;
-        } else if (mode === 'CAKE') {
+        } else if (shapeMode === 'CAKE') {
             if (this.isDigit) {
                 // 只绕 Y 轴转，数字永远正对镜头；否则蛋糕自转时数字会变成一条竖线
                 const c = Math.cos(yaw);
@@ -142,11 +148,11 @@ export class Particle {
 
         this.mesh.position.lerp(target, damp(isFocused ? 5.0 : 2.0, dt));
 
-        if (mode === 'SCATTER') {
+        if (shapeMode === 'SCATTER') {
             this.mesh.rotation.x += this.spinSpeed.x * dt;
             this.mesh.rotation.y += this.spinSpeed.y * dt;
             this.mesh.rotation.z += this.spinSpeed.z * dt;
-        } else if (mode === 'CAKE') {
+        } else if (shapeMode === 'CAKE') {
             // 蛋糕形态：照片照样正对镜头，装饰物极缓慢自转，保持「静止的蛋糕」的感觉
             if (this.type === 'PHOTO') {
                 this.mesh.getWorldPosition(_tmpWorld);
@@ -157,7 +163,7 @@ export class Particle {
                 this.mesh.rotation.z = THREE.MathUtils.lerp(this.mesh.rotation.z, 0, k);
                 this.mesh.rotation.y += 0.15 * dt;
             }
-        } else if (mode === 'TREE') {
+        } else if (shapeMode === 'TREE') {
             if (this.type === 'PHOTO') {
                 // 只绕 Y 轴朝向镜头：照片永远正对观众，又始终保持竖直，不用等它转到正面
                 this.mesh.getWorldPosition(_tmpWorld);
@@ -191,7 +197,7 @@ export class Particle {
         if (mode === 'CAKE' && this.type === 'PHOTO') return this.baseScale * 1.3;
         // 没有实体糕体时，靠把装饰物放大一点来填满轮廓，不然三层蛋糕会显得稀疏
         if (mode === 'CAKE' && !this.isDust) return this.baseScale * (this.isDigit ? 1.95 : 1.7);
-        if (mode === 'FOCUS') return isFocused ? 3.6 : this.baseScale * 0.8;
+        if (mode === 'FOCUS') return isFocused ? (STATE.locked ? 2.1 : 3.6) : this.baseScale * 0.8;
         return this.baseScale;
     }
 }
@@ -201,7 +207,10 @@ export function updateParticles(dt, mode, focusTarget) {
     // 聚焦位置跟着相机走：无论从哪个角度捏合，照片都落在画面正中
     if (mode === 'FOCUS') {
         camera.getWorldDirection(_camDir);
-        _focusWorld.copy(camera.position).addScaledVector(_camDir, FOCUS_DISTANCE);
+        _focusWorld.copy(camera.position).addScaledVector(
+            _camDir,
+            STATE.locked ? FOCUS_DISTANCE_LOCKED : FOCUS_DISTANCE
+        );
     }
 
     if (mode === 'CAKE') {

@@ -49,8 +49,8 @@
 
         <div class="controls-wrapper">
             <div class="btn-group">
-                <button class="upload-btn" id="folder-btn" type="button">Select Folder</button>
-                <button class="upload-btn" id="file-btn" type="button">Select Files</button>
+                <button class="upload-btn" id="folder-btn" type="button">选择文件夹</button>
+                <button class="upload-btn" id="file-btn" type="button">选择照片</button>
             </div>
             <!-- 隐藏的 file input，由上面两个按钮用 JS 触发。
                  不再用 <label> 包 input 的点击转发：部分浏览器 / 扩展会吃掉这次转发，
@@ -58,10 +58,10 @@
             <input type="file" id="folder-input" webkitdirectory directory multiple tabindex="-1" aria-hidden="true">
             <input type="file" id="file-input" multiple accept="image/*" tabindex="-1" aria-hidden="true">
             <div class="btn-group">
-                <button class="upload-btn" id="save-btn" type="button">Save Image</button>
-                <button class="upload-btn" id="help-btn" type="button">Controls</button>
+                <button class="upload-btn" id="save-btn" type="button">保存图片</button>
+                <button class="upload-btn" id="help-btn" type="button">玩法</button>
                 <button class="upload-btn" id="lock-btn" type="button" aria-pressed="false">锁定形态</button>
-                <button class="upload-btn" id="music-btn" type="button" aria-pressed="true">Music On</button>
+                <button class="upload-btn" id="music-btn" type="button" aria-pressed="true">音乐 开</button>
             </div>
             <p class="hint-text">
                 握拳 → 聚成树 · 张开 → 星云 · 捏合 → 看照片 · 比心 → 生日蛋糕<br>

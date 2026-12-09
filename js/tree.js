@@ -12,6 +12,7 @@ import { mainGroup, camera, clock } from './scene.js';
 import { Particle, particleSystem, registerInstancedMesh } from './particle.js';
 import { createCaneTexture } from './utils.js';
 import { cakeRadiusAt } from './cake.js';
+import { CANDLE_GLYPHS } from './candle-shapes.js';
 
 let star = null;
 
@@ -124,7 +125,7 @@ let orbitBlend = 0;
 export function updateStar(dt = 0.016) {
     if (!star) return;
 
-    const cakeMode = STATE.mode === 'CAKE';
+    const cakeMode = displayMode() === 'CAKE';
     const treeTopY = CONFIG.particles.treeHeight / 2 + 1.2;
 
     orbitBlend += ((cakeMode ? 1 : 0) - orbitBlend) * Math.min(1, dt * 1.8);
@@ -287,9 +288,9 @@ function createGarlands() {
     garlandSets.push(createGarlandSet({
         mode: 'CAKE',
         y0: -11.7,
-        y1: -1.5,
+        y1: -4.4,
         radiusAt: (t, y) => cakeRadiusAt(y),
-        turns: 4.6,
+        turns: 5.4,
         strands: 1,
         bulbCount: Math.max(110, Math.round(CONFIG.particles.count * 0.2)),
         tubeRadius: 0.055,
@@ -332,56 +333,72 @@ function createFlameTexture() {
  * 用字体轮廓挤出，所以有厚度、侧面和倒角，转动时能看出体积；
  * 每个字头顶插一朵火焰。
  */
+
+/**
+ * 当前画面该当成哪种形态。
+ * 锁定时捏合看照片（STATE.mode === 'FOCUS'）场景仍要留在锁定的形状里，
+ * 所以这里把 FOCUS 还原成 lockedMode。
+ */
+function displayMode() {
+    if (STATE.locked && STATE.mode === 'FOCUS') return STATE.lockedMode || 'TREE';
+    return STATE.mode;
+}
+
 function createCakeDigit() {
     const group = new THREE.Group();
 
-    const texture = new THREE.TextureLoader().load('./assets/candle19.png');
-    texture.colorSpace = THREE.SRGBColorSpace;
+    // 把归一化轮廓（0..1，y 向上）铺成一行，整体宽度 CANDLE_WIDTH
+    const GAP = 0.22;
+    const totalAspect = CANDLE_GLYPHS.reduce((sum, g) => sum + g.aspect, 0) + GAP * (CANDLE_GLYPHS.length - 1);
+    const scale = 7.4 / totalAspect;
 
-    const width = 7.4;
-    const height = width * (660 / 1024);
+    const waxMaterial = new THREE.MeshStandardMaterial({
+        color: 0xf6e3c8,
+        roughness: 0.85,
+        metalness: 0.0,
+        emissive: 0x3a2210,
+        emissiveIntensity: 0.5,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 1,
+        // 蜡烛永远压在场景最上层：彩带从它前面掠过时不会在蜡体上切出一条黑线
+        depthTest: false,
+        depthWrite: false,
+    });
 
-    // 正面：贴图直接贴在平面上。
-    // 之前用字体轮廓挤出 3D 蜡体，字体轮廓细弯，三角化会留下破洞（屏幕上是一条黑线），
-    // 换成贴图就不可能再有洞 —— 形状完全由像素决定。
-    const face = new THREE.Mesh(
-        new THREE.PlaneGeometry(width, height),
-        new THREE.MeshBasicMaterial({
-            map: texture,
-            transparent: true,
-            depthWrite: false,
-            depthTest: false,
-            color: new THREE.Color(1.35, 1.28, 1.15), // 略高于 1，Bloom 烧出柔光
-        })
-    );
-    face.renderOrder = 8;
-    group.add(face);
-
-    // 「厚度」：同一张图放大一点点、染成象牙色、往后退，看起来就是蜡体的侧面
-    const rimMaterial = (scale, z, color, order) => {
-        const mesh = new THREE.Mesh(
-            new THREE.PlaneGeometry(width * scale, height * scale),
-            new THREE.MeshBasicMaterial({
-                map: texture,
-                transparent: true,
-                depthWrite: false,
-                depthTest: false,
-                color,
-            })
-        );
-        mesh.position.z = z;
-        mesh.renderOrder = order;
-        return mesh;
-    };
-    group.add(rimMaterial(1.045, -0.16, new THREE.Color(0.86, 0.66, 0.38), 7.9));
-    group.add(rimMaterial(1.075, -0.3, new THREE.Color(0.52, 0.36, 0.18), 7.8));
-
-    group.position.set(0, 0.95, 0);
-
-    // 火焰：位置由 tools/make_digit.py 算出来的字心决定，别手抄
-    const GLYPH_CENTERS = [-0.3496, 0.3018];
     const flames = [];
-    for (const cx of GLYPH_CENTERS) {
+    let cursor = -totalAspect / 2;
+
+    for (const glyph of CANDLE_GLYPHS) {
+        const cx = (cursor + glyph.aspect / 2) * scale;
+
+        const shape = new THREE.Shape(glyph.outer.map(([x, y]) => new THREE.Vector2(
+            cx + (x - glyph.aspect / 2) * scale,
+            y * scale
+        )));
+        for (const hole of glyph.holes) {
+            shape.holes.push(new THREE.Path(hole.slice().reverse().map(([x, y]) => new THREE.Vector2(
+                cx + (x - glyph.aspect / 2) * scale,
+                y * scale
+            ))));
+        }
+
+        const geometry = new THREE.ExtrudeGeometry(shape, {
+            depth: CANDLE_DEPTH,
+            curveSegments: 1,
+            bevelEnabled: true,
+            bevelThickness: 0.05,
+            bevelSize: 0.05,
+            bevelSegments: 1,
+            steps: 1,
+        });
+        geometry.translate(0, 0, -CANDLE_DEPTH / 2);
+
+        const wax = new THREE.Mesh(geometry, waxMaterial);
+        wax.position.y = CANDLE_BASE_Y;
+        wax.renderOrder = 8;
+        group.add(wax);
+
         const flame = new THREE.Sprite(new THREE.SpriteMaterial({
             map: createFlameTexture(),
             color: new THREE.Color(1.45, 0.95, 0.42),
@@ -390,18 +407,20 @@ function createCakeDigit() {
             depthTest: false,
         }));
         flame.scale.set(1.15, 1.75, 1);
-        flame.position.set(cx * width * 0.5, height * 0.5 - 0.1, 0.42);
+        flame.position.set(cx, CANDLE_BASE_Y + CANDLE_HEIGHT + 0.1, CANDLE_DEPTH / 2 + 0.1);
         flame.renderOrder = 9;
         flame.userData.baseScale = { x: 1.15, y: 1.75 };
         flame.userData.phase = cx * 7;
         group.add(flame);
         flames.push(flame);
+
+        cursor += glyph.aspect + GAP;
     }
 
     mainGroup.add(group);
     cakeDigit = group;
 
-    return { group, texture, flames };
+    return { group, flames };
 }
 
 
@@ -420,7 +439,7 @@ function updateCakeFlames(elapsed) {
 /** 每帧更新彩灯亮度；写入 HDR 颜色让 Bloom 把亮的那几颗烧出光晕。 */
 export function updateGarlands(elapsed, dt = 0.016) {
     for (const set of garlandSets) {
-        const target = STATE.mode === set.mode ? 1 : 0;
+        const target = displayMode() === set.mode ? 1 : 0;
         set.fade += (target - set.fade) * Math.min(1, dt * 3.2);
         for (const material of set.materials) material.opacity = set.fade * material.userData.baseOpacity;
 
@@ -434,7 +453,7 @@ export function updateGarlands(elapsed, dt = 0.016) {
     }
 
     if (cakeDigit) {
-        const target = STATE.mode === 'CAKE' ? 1 : 0;
+        const target = displayMode() === 'CAKE' ? 1 : 0;
         cakeDigitFade += (target - cakeDigitFade) * Math.min(1, dt * 3.4);
         cakeDigit.visible = cakeDigitFade > 0.02;
         if (cakeDigit.visible) {
@@ -572,15 +591,16 @@ let trailTimer = 0;
  * 星星在 CAKE 时会沿外圈环绕（见 updateStar），所以小烟花会跟着星星走。
  */
 export function updateCelebration(dt) {
-    if (STATE.mode !== celebratePrevMode) {
-        if (STATE.mode === 'CAKE') {
+    const currentMode = displayMode();
+    if (currentMode !== celebratePrevMode) {
+        if (currentMode === 'CAKE') {
             burst(new THREE.Vector3(0, 2.2, 0), 210, 15);
             celebrateTimer = 0.55;
         }
-        celebratePrevMode = STATE.mode;
+        celebratePrevMode = currentMode;
     }
 
-    if (STATE.mode !== 'CAKE') return;
+    if (currentMode !== 'CAKE') return;
 
     celebrateTimer -= dt;
     if (celebrateTimer <= 0) {

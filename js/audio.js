@@ -18,7 +18,7 @@ export function initBackgroundMusic() {
 
     const syncButton = () => {
         if (!button) return;
-        button.textContent = wanted ? 'Music On' : 'Music Off';
+        button.textContent = wanted ? '音乐 开' : '音乐 关';
         button.setAttribute('aria-pressed', String(wanted));
         button.classList.toggle('is-off', !wanted);
     };
