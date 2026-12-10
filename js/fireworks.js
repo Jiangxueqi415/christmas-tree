@@ -6,7 +6,7 @@
  * 这里所有点共用 1 个 InstancedMesh，每个点只改矩阵和颜色，触发时零分配。
  */
 import * as THREE from 'three';
-import { mainGroup } from './scene.js?v=202612102047';
+import { mainGroup } from './scene.js?v=202612102107';
 
 const POOL_SIZE = 900;
 const SPARK_RADIUS = 0.1;

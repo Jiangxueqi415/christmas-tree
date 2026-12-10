@@ -6,13 +6,13 @@
  * 放在 init() 里且没有兜底，模型下载一失败就永远停在 loading 界面。
  */
 import { FilesetResolver, HandLandmarker } from '@mediapipe/tasks-vision';
-import { CONFIG, STATE } from './config.js?v=202612102047';
-import { particleSystem } from './particle.js?v=202612102047';
-import { setStatus, setDebug } from './ui.js?v=202612102047';
+import { CONFIG, STATE } from './config.js?v=202612102107';
+import { particleSystem } from './particle.js?v=202612102107';
+import { setStatus, setDebug } from './ui.js?v=202612102107';
 
 const WASM_PATH = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/wasm';
 // 构建号，由 tools/build_site.py 写进 <meta name="build">，用来确认浏览器拿到的不是旧 JS
-const BUILD = document.querySelector('meta[name="build"]')?.content || 'dev';
+const BUILD = (typeof document !== 'undefined' && document.querySelector('meta[name="build"]')?.content) || 'dev';
 
 const MODEL_PATH =
     'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
@@ -164,11 +164,14 @@ function predictWebcam() {
 export function heartMetrics(lm, handSize) {
     const dist = (a, b) => Math.hypot(lm[a].x - lm[b].x, lm[a].y - lm[b].y);
 
-    // 三根手指里蜷起了几根：蜷起时指尖比第二关节更靠近手腕
-    const curledCount = [12, 16, 20].filter((tip) => dist(tip, 0) < dist(tip - 2, 0)).length;
+    // 「这根手指是不是伸直的」用「指尖到掌指关节」和「第二关节到掌指关节」的比值。
+    // 伸直时指尖比第二关节离掌指关节更远；蜷起来时指尖折回掌心，反而更近。
+    // 之前的写法是跟「手腕」比距离，比心时整只手掌往前倾，弯曲的 Ring/Pinky 指尖
+    // 仍然比掌指关节离手腕远，被误判成伸直（实测 ring Y · pinky Y），把比心本身排除了。
+    // 换成以掌指关节为原点后，只反映手指自身的折叠程度，跟手怎么摆、离镜头多远无关。
+    const ext = (mcp, pip, tip) => dist(tip, mcp) > dist(pip, mcp) * 1.15;
 
-    // 单指「伸直」：指尖离手腕比第二关节更远（1.08 留一点松弛，指尖略弯也算）
-    const ext = (tip, pip) => dist(tip, 0) > dist(pip, 0) * 1.08;
+    const curledCount = [12, 16, 20].filter((tip) => !ext(tip - 3, tip - 2, tip)).length;
 
     return {
         // 拇指尖到食指尖的距离（已按手的大小归一化）：贴在一起时接近 0
@@ -179,10 +182,10 @@ export function heartMetrics(lm, handSize) {
         // 拇指是否支出去：握拳时拇指横压在手指上，指尖(4) 反而离小指根(17) 更近。
         // 这是区分「比心」和「握拳」最稳的一条，而且和手大手小无关。
         thumbOut: dist(4, 17) > dist(2, 17) * 1.02,
-        indexExt: ext(8, 5),
-        middleExt: ext(12, 9),
-        ringExt: ext(16, 13),
-        pinkyExt: ext(20, 17),
+        indexExt: ext(5, 6, 8),
+        middleExt: ext(9, 10, 12),
+        ringExt: ext(13, 14, 16),
+        pinkyExt: ext(17, 18, 20),
     };
 }
 

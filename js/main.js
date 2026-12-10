@@ -1,19 +1,19 @@
 /**
  * 入口：按顺序搭好场景，先跑起渲染循环，再去后台加载手势模型。
  */
-import { CONFIG, STATE, applyQuality } from './config.js?v=202612102047';
-import { initScene, composer, controls, mainGroup, clock } from './scene.js?v=202612102047';
-import { createTree, createDust, updateStar, updateGarlands, updateCelebration } from './tree.js?v=202612102047';
-import { createSnow, updateSnow } from './snow.js?v=202612102047';
-import { initPhotos, loadInitialPhotos, handleImageUpload, loadPlaceholderPhotos, photoCount } from './photos.js?v=202612102047';
-import { readSecureManifest, showUnlockGate } from './secure.js?v=202612102047';
-import { updateParticles } from './particle.js?v=202612102047';
-import { initGestures, processGestures } from './gestures.js?v=202612102047';
-import { initUI, hideLoader, setStatus } from './ui.js?v=202612102047';
-import { initDemo, isDemoMode, updateDemo } from './demo.js?v=202612102047';
-import { initBackgroundMusic } from './audio.js?v=202612102047';
-import { initFireworks, updateFireworks } from './fireworks.js?v=202612102047';
-import { particleSystem } from './particle.js?v=202612102047';
+import { CONFIG, STATE, applyQuality } from './config.js?v=202612102107';
+import { initScene, composer, controls, mainGroup, clock } from './scene.js?v=202612102107';
+import { createTree, createDust, updateStar, updateGarlands, updateCelebration } from './tree.js?v=202612102107';
+import { createSnow, updateSnow } from './snow.js?v=202612102107';
+import { initPhotos, loadInitialPhotos, handleImageUpload, loadPlaceholderPhotos, photoCount } from './photos.js?v=202612102107';
+import { readSecureManifest, showUnlockGate } from './secure.js?v=202612102107';
+import { updateParticles } from './particle.js?v=202612102107';
+import { initGestures, processGestures, heartMetrics, isFingerHeart } from './gestures.js?v=202612102107';
+import { initUI, hideLoader, setStatus } from './ui.js?v=202612102107';
+import { initDemo, isDemoMode, updateDemo } from './demo.js?v=202612102107';
+import { initBackgroundMusic } from './audio.js?v=202612102107';
+import { initFireworks, updateFireworks } from './fireworks.js?v=202612102107';
+import { particleSystem } from './particle.js?v=202612102107';
 
 function boot() {
     const tier = applyQuality();
@@ -53,6 +53,13 @@ function boot() {
         getMode: () => STATE.mode,
         // 调试用：喂一组 21 点手部关键点，验证手势状态机（不需要摄像头）
         feedGesture: (landmarks) => processGestures({ landmarks: landmarks ? [landmarks] : [] }),
+        // 调试用：直接算某个手型的几何指标，确认扩展判据（不需要摄像头）
+        heartDebug: (landmarks) => {
+            const size = Math.hypot(landmarks[0].x - landmarks[9].x, landmarks[0].y - landmarks[9].y);
+            const m = heartMetrics(landmarks, size);
+            const ext = (m.indexOut + m.d48) / 2;
+            return { ...m, size, heart: isFingerHeart(landmarks, size, m.d48, ext) };
+        },
         // 调试用：直接聚焦第 N 张照片，验证照片是否真的停在画面正中
         focusPhoto: (index = 0) => {
             const photos = particleSystem.filter((p) => p.type === 'PHOTO');

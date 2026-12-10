@@ -2,11 +2,11 @@
  * 照片：加载、做成金框拍立得、沿树身螺旋排布。
  */
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=202612102047';
-import { mainGroup } from './scene.js?v=202612102047';
-import { Particle, particleSystem } from './particle.js?v=202612102047';
-import { createPlaceholderTexture } from './utils.js?v=202612102047';
-import { cakePhotoAnchor } from './cake.js?v=202612102047';
+import { CONFIG } from './config.js?v=202612102107';
+import { mainGroup } from './scene.js?v=202612102107';
+import { Particle, particleSystem } from './particle.js?v=202612102107';
+import { createPlaceholderTexture } from './utils.js?v=202612102107';
+import { cakePhotoAnchor } from './cake.js?v=202612102107';
 
 /**
  * 黄金角。照片沿螺旋排布时只按高度算角度会退化：

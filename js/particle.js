@@ -2,10 +2,10 @@
  * 单个粒子的行为：在「树形」「散开」「聚焦」三种目标位置之间插值。
  */
 import * as THREE from 'three';
-import { CONFIG, STATE } from './config.js?v=202612102047';
-import { camera, mainGroup, clock } from './scene.js?v=202612102047';
-import { damp } from './utils.js?v=202612102047';
-import { randomCakePoint } from './cake.js?v=202612102047';
+import { CONFIG, STATE } from './config.js?v=202612102107';
+import { camera, mainGroup, clock } from './scene.js?v=202612102107';
+import { damp } from './utils.js?v=202612102107';
+import { randomCakePoint } from './cake.js?v=202612102107';
 
 /**
  * 复用的临时对象。
