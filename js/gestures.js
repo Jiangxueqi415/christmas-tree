@@ -164,12 +164,22 @@ export function heartMetrics(lm, handSize) {
     // 三根手指里蜷起了几根：蜷起时指尖比第二关节更靠近手腕
     const curledCount = [12, 16, 20].filter((tip) => dist(tip, 0) < dist(tip - 2, 0)).length;
 
+    // 单指「伸直」：指尖离手腕比第二关节更远（1.08 留一点松弛，指尖略弯也算）
+    const ext = (tip, pip) => dist(tip, 0) > dist(pip, 0) * 1.08;
+
     return {
         // 拇指尖到食指尖的距离（已按手的大小归一化）：贴在一起时接近 0
         d48: dist(4, 8) / handSize,
         curledCount,
         // 食指尖离手腕有多远：握拳时指尖缩回掌心，比心时食指还支在外面
         indexOut: dist(8, 0) / handSize,
+        // 拇指是否支出去：握拳时拇指横压在手指上，指尖(4) 反而离小指根(17) 更近。
+        // 这是区分「比心」和「握拳」最稳的一条，而且和手大手小无关。
+        thumbOut: dist(4, 17) > dist(2, 17) * 1.02,
+        indexExt: ext(8, 5),
+        middleExt: ext(12, 9),
+        ringExt: ext(16, 13),
+        pinkyExt: ext(20, 17),
     };
 }
 
@@ -184,15 +194,17 @@ export function isFingerHeart(lm, handSize, pinchRatio, extensionRatio) {
     if (!lm || lm.length < 21) return false;
     if (handSize <= 0.02) return false;
 
-    const { curledCount } = heartMetrics(lm, handSize);
+    const m = heartMetrics(lm, handSize);
 
-    // 实测（用户真手，两次采样）：
-    //   握拳 → ext 0.93 · d48 0.09 · curl 3
-    //   比心 → ext 1.39~2.69 · d48 0.34~1.08 · curl 3   ← d48 抖得很厉害，不能作为主判据
-    //   张开 → ext 1.83 · d48 0.96 · curl 0
-    // 结论：curl（中指/无名指/小指全蜷）先排除张开手，ext 再排除握拳。
-    // d48 只留一个宽松上限，防止「指人」那种伸食指的姿势被误判。
-    return curledCount >= 3 && extensionRatio > 1.45 && pinchRatio < 1.25;
+    // 几何判据（参考开源实现 hand-gesture-recognition 的 FingerHeart 规则，改成相对量）：
+    //   1. 拇指尖和食指尖贴住          → pinchRatio < 0.55
+    //   2. 拇指是支出来的（排除握拳）  → thumbOut
+    //   3. 中指+无名指没有同时伸直（排除 OK / 张开手）
+    // 不要求「后三指全蜷」：很多人比心时中指是半弯的，硬要 curl >= 3 会一直不触发。
+    return pinchRatio < 0.6
+        && m.thumbOut
+        && !(m.middleExt && m.ringExt)
+        && (m.indexExt || extensionRatio > 1.05);
 }
 
 
@@ -207,8 +219,9 @@ export function isHeartLike(lm, handSize, pinchRatio, extensionRatio) {
     if (!lm || lm.length < 21) return false;
     if (handSize <= 0.02) return false;
 
-    const { curledCount } = heartMetrics(lm, handSize);
-    return curledCount >= 2 && extensionRatio > 1.15 && pinchRatio < 1.4;
+    const m = heartMetrics(lm, handSize);
+    // 放宽版：指尖贴得更松、拇指要求仍在，但不卡中指/无名指的伸直
+    return m.thumbOut && pinchRatio < 0.9 && !(m.middleExt && m.ringExt) && extensionRatio > 0.9;
 }
 
 /**
@@ -276,7 +289,9 @@ export function processGestures(result) {
 
     setDebug(
         `size ${handSize.toFixed(3)} · ext ${extensionRatio.toFixed(2)} · d48 ${metrics.d48.toFixed(2)} · ` +
-        `curl ${metrics.curledCount} · out ${metrics.indexOut.toFixed(2)} · heart ${heartLike ? 'Y' : 'n'}`
+        `curl ${metrics.curledCount} · out ${metrics.indexOut.toFixed(2)} · ` +
+        `thumb ${metrics.thumbOut ? 'Y' : 'n'} · mid ${metrics.middleExt ? 'Y' : 'n'} · ` +
+        `heart ${strictHeart ? 'Y' : heartLike ? '~' : 'n'}`
     );
 
     const g = CONFIG.gestures;
