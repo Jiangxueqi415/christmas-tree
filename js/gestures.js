@@ -201,9 +201,12 @@ export function isFingerHeart(lm, handSize, pinchRatio, extensionRatio) {
     //   2. 拇指是支出来的（排除握拳）  → thumbOut
     //   3. 中指+无名指没有同时伸直（排除 OK / 张开手）
     // 不要求「后三指全蜷」：很多人比心时中指是半弯的，硬要 curl >= 3 会一直不触发。
+    // 排除的只是「整只手摊开的捏合」：中/无/小指同时伸直说明是 OK 或捏合看照片。
+    // 不能只要求「中指和无名指不同时伸」——很多人的比心中指是半伸的（实测 mid Y），
+    // 那样会把真正的比心也挡掉。
     return pinchRatio < 0.6
         && m.thumbOut
-        && !(m.middleExt && m.ringExt)
+        && !(m.middleExt && m.ringExt && m.pinkyExt)
         && (m.indexExt || extensionRatio > 1.05);
 }
 
@@ -221,7 +224,9 @@ export function isHeartLike(lm, handSize, pinchRatio, extensionRatio) {
 
     const m = heartMetrics(lm, handSize);
     // 放宽版：指尖贴得更松、拇指要求仍在，但不卡中指/无名指的伸直
-    return m.thumbOut && pinchRatio < 0.9 && !(m.middleExt && m.ringExt) && extensionRatio > 0.9;
+    return m.thumbOut && pinchRatio < 0.9
+        && !(m.middleExt && m.ringExt && m.pinkyExt)
+        && extensionRatio > 0.9;
 }
 
 /**
@@ -291,6 +296,7 @@ export function processGestures(result) {
         `size ${handSize.toFixed(3)} · ext ${extensionRatio.toFixed(2)} · d48 ${metrics.d48.toFixed(2)} · ` +
         `curl ${metrics.curledCount} · out ${metrics.indexOut.toFixed(2)} · ` +
         `thumb ${metrics.thumbOut ? 'Y' : 'n'} · mid ${metrics.middleExt ? 'Y' : 'n'} · ` +
+        `ring ${metrics.ringExt ? 'Y' : 'n'} · pinky ${metrics.pinkyExt ? 'Y' : 'n'} · ` +
         `heart ${strictHeart ? 'Y' : heartLike ? '~' : 'n'}`
     );
 
