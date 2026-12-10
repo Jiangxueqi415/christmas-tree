@@ -41,6 +41,12 @@ export function initUI() {
     document.getElementById('help-btn').addEventListener('click', () => toggleOnboarding(true));
 
     // 锁定形态：手势再怎么比划也不换形态，只有捏合还能翻照片
+    document.getElementById('shape-btn')?.addEventListener('click', () => {
+        const current = STATE.locked ? STATE.lockedMode : STATE.mode;
+        chooseShape(current === 'CAKE' ? 'TREE' : 'CAKE');
+    });
+    syncShapeButton();
+
     const lockBtn = document.getElementById('lock-btn');
     if (lockBtn) {
         lockBtn.addEventListener('click', () => toggleLock());
@@ -172,6 +178,7 @@ function onKeyDown(e) {
             // 没有摄像头时也能直接看生日蛋糕
             STATE.mode = 'CAKE';
             STATE.focusTarget = null;
+            syncShapeButton();
             break;
     }
 }
@@ -193,13 +200,43 @@ export function toggleLock(force) {
         }
     }
 
-    const btn = document.getElementById('lock-btn');
-    if (btn) {
-        btn.textContent = next ? '已锁定' : '锁定形态';
-        btn.setAttribute('aria-pressed', String(next));
-        btn.classList.toggle('is-off', next);
-    }
+    syncLockButton(next);
+    syncShapeButton();
     toast(next ? '形态已锁定 · 仍可捏合看照片' : '形态已解锁');
+}
+
+/** 同步「锁定形态」按钮的外观。 */
+function syncLockButton(locked) {
+    const btn = document.getElementById('lock-btn');
+    if (!btn) return;
+    btn.textContent = locked ? '已锁定' : '锁定形态';
+    btn.setAttribute('aria-pressed', String(locked));
+    btn.classList.toggle('is-off', locked);
+}
+
+/**
+ * 手动选形态：切过去并顺手锁定。
+ *
+ * 比心识别终究依赖摄像头和手型，万一对方做不出来，这个按钮是兜底 ——
+ * 点一下就直接停在某个形态上，不用再做手势。
+ */
+export function chooseShape(shape) {
+    STATE.mode = shape;
+    STATE.focusTarget = null;
+    STATE.locked = true;
+    STATE.lockedMode = shape;
+    syncLockButton(true);
+    syncShapeButton();
+    toast(shape === 'CAKE' ? '已切到生日蛋糕 · 并锁定形态' : '已切到圣诞树 · 并锁定形态');
+}
+
+/** 形态按钮的文字跟着当前锁定形态走。 */
+export function syncShapeButton() {
+    const btn = document.getElementById('shape-btn');
+    if (!btn) return;
+    const isCake = (STATE.locked ? STATE.lockedMode : STATE.mode) === 'CAKE';
+    btn.textContent = isCake ? '形态 · 蛋糕' : '形态 · 树';
+    btn.setAttribute('aria-pressed', String(isCake));
 }
 
 /* ---------- 状态显示 ---------- */
