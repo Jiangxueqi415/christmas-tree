@@ -1,19 +1,19 @@
 /**
  * 入口：按顺序搭好场景，先跑起渲染循环，再去后台加载手势模型。
  */
-import { CONFIG, STATE, applyQuality } from './config.js';
-import { initScene, composer, controls, mainGroup, clock } from './scene.js';
-import { createTree, createDust, updateStar, updateGarlands, updateCelebration } from './tree.js';
-import { createSnow, updateSnow } from './snow.js';
-import { initPhotos, loadInitialPhotos, handleImageUpload, loadPlaceholderPhotos, photoCount } from './photos.js';
-import { readSecureManifest, showUnlockGate } from './secure.js';
-import { updateParticles } from './particle.js';
-import { initGestures, processGestures } from './gestures.js';
-import { initUI, hideLoader, setStatus } from './ui.js';
-import { initDemo, isDemoMode, updateDemo } from './demo.js';
-import { initBackgroundMusic } from './audio.js';
-import { initFireworks, updateFireworks } from './fireworks.js';
-import { particleSystem } from './particle.js';
+import { CONFIG, STATE, applyQuality } from './config.js?v=202612102047';
+import { initScene, composer, controls, mainGroup, clock } from './scene.js?v=202612102047';
+import { createTree, createDust, updateStar, updateGarlands, updateCelebration } from './tree.js?v=202612102047';
+import { createSnow, updateSnow } from './snow.js?v=202612102047';
+import { initPhotos, loadInitialPhotos, handleImageUpload, loadPlaceholderPhotos, photoCount } from './photos.js?v=202612102047';
+import { readSecureManifest, showUnlockGate } from './secure.js?v=202612102047';
+import { updateParticles } from './particle.js?v=202612102047';
+import { initGestures, processGestures } from './gestures.js?v=202612102047';
+import { initUI, hideLoader, setStatus } from './ui.js?v=202612102047';
+import { initDemo, isDemoMode, updateDemo } from './demo.js?v=202612102047';
+import { initBackgroundMusic } from './audio.js?v=202612102047';
+import { initFireworks, updateFireworks } from './fireworks.js?v=202612102047';
+import { particleSystem } from './particle.js?v=202612102047';
 
 function boot() {
     const tier = applyQuality();

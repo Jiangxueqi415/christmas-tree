@@ -6,11 +6,14 @@
  * 放在 init() 里且没有兜底，模型下载一失败就永远停在 loading 界面。
  */
 import { FilesetResolver, HandLandmarker } from '@mediapipe/tasks-vision';
-import { CONFIG, STATE } from './config.js';
-import { particleSystem } from './particle.js';
-import { setStatus, setDebug } from './ui.js';
+import { CONFIG, STATE } from './config.js?v=202612102047';
+import { particleSystem } from './particle.js?v=202612102047';
+import { setStatus, setDebug } from './ui.js?v=202612102047';
 
 const WASM_PATH = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/wasm';
+// 构建号，由 tools/build_site.py 写进 <meta name="build">，用来确认浏览器拿到的不是旧 JS
+const BUILD = document.querySelector('meta[name="build"]')?.content || 'dev';
+
 const MODEL_PATH =
     'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
 
@@ -297,7 +300,7 @@ export function processGestures(result) {
         `curl ${metrics.curledCount} · out ${metrics.indexOut.toFixed(2)} · ` +
         `thumb ${metrics.thumbOut ? 'Y' : 'n'} · mid ${metrics.middleExt ? 'Y' : 'n'} · ` +
         `ring ${metrics.ringExt ? 'Y' : 'n'} · pinky ${metrics.pinkyExt ? 'Y' : 'n'} · ` +
-        `heart ${strictHeart ? 'Y' : heartLike ? '~' : 'n'}`
+        `heart ${strictHeart ? 'Y' : heartLike ? '~' : 'n'} · v${BUILD}`
     );
 
     const g = CONFIG.gestures;

@@ -6,13 +6,13 @@
  * 这是中低端设备能跑满帧的关键。
  */
 import * as THREE from 'three';
-import { CONFIG, STATE } from './config.js';
-import { burst, trail } from './fireworks.js';
-import { mainGroup, camera, clock } from './scene.js';
-import { Particle, particleSystem, registerInstancedMesh } from './particle.js';
-import { createCaneTexture } from './utils.js';
-import { cakeRadiusAt } from './cake.js';
-import { CANDLE_GLYPHS } from './candle-shapes.js';
+import { CONFIG, STATE } from './config.js?v=202612102047';
+import { burst, trail } from './fireworks.js?v=202612102047';
+import { mainGroup, camera, clock } from './scene.js?v=202612102047';
+import { Particle, particleSystem, registerInstancedMesh } from './particle.js?v=202612102047';
+import { createCaneTexture } from './utils.js?v=202612102047';
+import { cakeRadiusAt } from './cake.js?v=202612102047';
+import { CANDLE_GLYPHS } from './candle-shapes.js?v=202612102047';
 
 let star = null;
 

@@ -6,7 +6,7 @@
  * 和树形/星云用的是同一套机制，所以切换是连续的，不会闪。
  */
 
-import { CANDLE19 } from './candle19.js';
+import { CANDLE19 } from './candle19.js?v=202612102047';
 
 const PLATE_Y = -12;
 const PLATE_R = 9.7;

@@ -1,10 +1,10 @@
 /**
  * 界面：加载遮罩、上传按钮、首次引导、保存图片、快捷键、状态条。
  */
-import { STATE, CONFIG } from './config.js';
-import { handleImageUpload } from './photos.js';
-import { saveImage } from './capture.js';
-import { isDemoMode } from './demo.js';
+import { STATE, CONFIG } from './config.js?v=202612102047';
+import { handleImageUpload } from './photos.js?v=202612102047';
+import { saveImage } from './capture.js?v=202612102047';
+import { isDemoMode } from './demo.js?v=202612102047';
 
 const SEEN_KEY = 'grand-luxury-tree:onboarded';
 
